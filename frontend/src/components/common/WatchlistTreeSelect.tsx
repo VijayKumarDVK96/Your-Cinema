@@ -251,6 +251,7 @@ export const WatchlistTreeSelect: React.FC<WatchlistTreeSelectProps> = ({
         onClose={handleClose}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+        sx={{ zIndex: 1400 }}
         PaperProps={{
           sx: {
             backgroundColor: '#0C101A',

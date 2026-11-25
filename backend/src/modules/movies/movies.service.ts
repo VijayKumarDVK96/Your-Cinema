@@ -491,6 +491,7 @@ export class MoviesService {
       const { rows } = await pool.query(sql, params);
       const cleanedRows = rows.map(r => {
         const { genres, custom_genres } = resolveMovieSingleGenre(r, r.custom_genre);
+
         return {
           ...r,
           genres,
@@ -538,6 +539,14 @@ export class MoviesService {
 
       const prog = inMemoryDb.moviePlaybackProgress.get(um.id);
 
+      const movieWatchlists = Array.from(inMemoryDb.watchlistMovies.values())
+        .filter(wm => wm.user_movie_id === um.id)
+        .map(wm => {
+          const w = inMemoryDb.watchlists.get(wm.watchlist_id);
+          return w ? { id: w.id, name: w.name, parent_id: w.parent_id } : null;
+        })
+        .filter(Boolean);
+
       return {
         ...um,
         user_movie_id: um.id,
@@ -577,6 +586,7 @@ export class MoviesService {
         genres: m.genres || [],
         cast_members: m.cast_members || [],
         tags: movieTags,
+        watchlists: movieWatchlists,
         sources: movieSources,
         trailer_url: m.trailer_url,
       };
@@ -798,6 +808,19 @@ export class MoviesService {
         WHERE umt.user_movie_id = $1
       `, [userMovieId])).rows;
 
+      let watchlists: any[] = [];
+      try {
+        const wlRows = (await pool.query(`
+          SELECT w.id, w.name, w.parent_id
+          FROM watchlists w
+          JOIN watchlist_movies wm ON wm.watchlist_id = w.id
+          WHERE wm.user_movie_id = $1
+        `, [userMovieId])).rows;
+        watchlists = wlRows;
+      } catch {
+        watchlists = [];
+      }
+
       const cast = Array.isArray(item.cast_members) ? item.cast_members : [];
       let crew = Array.isArray(item.crew_members) ? item.crew_members : [];
 
@@ -851,6 +874,7 @@ export class MoviesService {
         crew_members: crew,
         sources,
         tags,
+        watchlists,
         custom_genres: resolvedCustomGenres,
       };
     }
@@ -867,6 +891,14 @@ export class MoviesService {
     const tags = Array.from(inMemoryDb.userMovieTags.values())
       .filter(umt => umt.user_movie_id === userMovieId)
       .map(umt => inMemoryDb.tags.get(umt.tag_id))
+      .filter(Boolean);
+
+    const watchlists = Array.from(inMemoryDb.watchlistMovies.values())
+      .filter(wm => wm.user_movie_id === userMovieId)
+      .map(wm => {
+        const w = inMemoryDb.watchlists.get(wm.watchlist_id);
+        return w ? { id: w.id, name: w.name, parent_id: w.parent_id } : null;
+      })
       .filter(Boolean);
 
     const customGenres = Array.from(inMemoryDb.userMovieCustomGenres.values())
@@ -969,6 +1001,7 @@ export class MoviesService {
       director: directorName,
       sources,
       tags,
+      watchlists,
       custom_genres: customGenres,
     };
   }
@@ -1160,8 +1193,9 @@ export class MoviesService {
     playback_position_sec: number;
     current_season: number;
     current_episode: number;
+    watchlist_id: string | null;
   }>) {
-    const { trailer_url, original_language, language, custom_language, ...umUpdates } = updates;
+    const { trailer_url, original_language, language, custom_language, watchlist_id, ...umUpdates } = updates;
     const langVal = original_language || language || custom_language;
 
     if (isPgConnected) {
@@ -1177,6 +1211,23 @@ export class MoviesService {
           `UPDATE movies SET original_language = $1 WHERE id = (SELECT movie_id FROM user_movies WHERE id = $2 AND user_id = $3)`,
           [langVal, userMovieId, userId]
         );
+      }
+
+      if (watchlist_id !== undefined) {
+        await pool.query(
+          `DELETE FROM watchlist_movies
+           WHERE user_movie_id = $1
+           AND watchlist_id IN (SELECT id FROM watchlists WHERE user_id = $2)`,
+          [userMovieId, userId]
+        );
+        if (watchlist_id && watchlist_id !== 'none' && !watchlist_id.startsWith('unassigned')) {
+          await pool.query(
+            `INSERT INTO watchlist_movies (id, watchlist_id, user_movie_id, sort_order)
+             VALUES ($1, $2, $3, 0)
+             ON CONFLICT (watchlist_id, user_movie_id) DO NOTHING`,
+            [uuidv4(), watchlist_id, userMovieId]
+          );
+        }
       }
 
       const fields: string[] = [];
@@ -1227,6 +1278,24 @@ export class MoviesService {
         if (trailer_url !== undefined) m.trailer_url = trailer_url;
         if (langVal !== undefined && langVal !== null) m.original_language = langVal;
         inMemoryDb.movies.set(m.id, m);
+      }
+    }
+
+    if (watchlist_id !== undefined) {
+      for (const [key, val] of Array.from(inMemoryDb.watchlistMovies.entries())) {
+        if (val.user_movie_id === userMovieId) {
+          inMemoryDb.watchlistMovies.delete(key);
+        }
+      }
+      if (watchlist_id && watchlist_id !== 'none' && !watchlist_id.startsWith('unassigned')) {
+        const key = `${watchlist_id}-${userMovieId}`;
+        inMemoryDb.watchlistMovies.set(key, {
+          id: key,
+          watchlist_id: watchlist_id,
+          user_movie_id: userMovieId,
+          sort_order: 0,
+          added_at: new Date().toISOString(),
+        });
       }
     }
 

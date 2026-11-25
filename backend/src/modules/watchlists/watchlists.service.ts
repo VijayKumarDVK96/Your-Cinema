@@ -922,15 +922,13 @@ export class WatchlistsService {
               [sourceWatchlistId, userMovieIds]
             );
           } else {
-            // Remove from all watchlists owned by user if moved from unassigned or general
-            if (targetWatchlistId && !targetWatchlistId.startsWith('unassigned')) {
-              await client.query(
-                `DELETE FROM watchlist_movies
-                 WHERE user_movie_id = ANY($1::uuid[])
-                 AND watchlist_id IN (SELECT id FROM watchlists WHERE user_id = $2)`,
-                [userMovieIds, userId]
-              );
-            }
+            // Remove from all watchlists owned by user
+            await client.query(
+              `DELETE FROM watchlist_movies
+               WHERE user_movie_id = ANY($1::uuid[])
+               AND watchlist_id IN (SELECT id FROM watchlists WHERE user_id = $2)`,
+              [userMovieIds, userId]
+            );
           }
         }
 

@@ -104,6 +104,7 @@ export interface UserMovie {
   assigned_genre?: string | null;
   excluded_genres?: string[];
   sources?: MovieSource[];
+  watchlists?: { id: string; name: string; parent_id?: string | null }[];
 }
 
 interface TmdbSearchResult {

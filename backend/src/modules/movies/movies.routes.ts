@@ -20,6 +20,9 @@ const updateMovieSchema = z.object({
   playback_position_sec: z.number().optional(),
   current_season: z.number().int().min(1).optional(),
   current_episode: z.number().int().min(1).optional(),
+  original_language: z.string().nullable().optional(),
+  trailer_url: z.string().nullable().optional(),
+  watchlist_id: z.string().nullable().optional(),
 });
 
 const bulkSchema = z.object({
