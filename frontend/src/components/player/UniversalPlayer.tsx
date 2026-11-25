@@ -134,7 +134,7 @@ interface SubtitleTrackInfo {
   default: boolean;
 }
 
-export type PlayerThemeMode = 'jellyfin' | 'plex';
+type PlayerThemeMode = 'jellyfin' | 'plex';
 
 // Format time in 00:00:00 or 00:00
 const formatPlaybackTime = (totalSeconds: number = 0): string => {

@@ -10,7 +10,7 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-mui': ['@mui/material', '@mui/icons-material', '@emotion/react', '@emotion/styled'],
-          'vendor-vidstack': ['@vidstack/react', 'vidstack'],
+          'vendor-vidstack': ['@vidstack/react'],
           'vendor-motion': ['framer-motion'],
           'vendor-query': ['@tanstack/react-query', 'axios'],
         },

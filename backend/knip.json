@@ -1,5 +1,9 @@
 {
   "project": [
     "src/**/*.ts"
+  ],
+  "ignoreBinaries": [
+    "ffmpeg",
+    "ffprobe"
   ]
 }
