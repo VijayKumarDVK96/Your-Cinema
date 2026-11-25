@@ -434,19 +434,32 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           <Button
             size="small"
             onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
+            startIcon={
+              <Badge badgeContent={activeFilterCount} color="warning">
+                <FilterAltIcon sx={{ fontSize: 17 }} />
+              </Badge>
+            }
+            endIcon={
+              mobileFiltersOpen ? (
+                <KeyboardArrowUpIcon sx={{ fontSize: 16 }} />
+              ) : (
+                <KeyboardArrowDownIcon sx={{ fontSize: 16 }} />
+              )
+            }
             sx={{
               height: 38,
-              minWidth: 40,
-              px: 1,
+              px: 1.2,
               backgroundColor: mobileFiltersOpen ? 'rgba(229, 169, 60, 0.15)' : 'rgba(255, 255, 255, 0.04)',
               border: mobileFiltersOpen ? '1px solid rgba(229, 169, 60, 0.4)' : '1px solid rgba(255, 255, 255, 0.08)',
               borderRadius: 2,
               color: mobileFiltersOpen ? '#E5A93C' : '#94A3B8',
+              fontWeight: 600,
+              fontSize: '0.78rem',
+              textTransform: 'none',
+              flexShrink: 0,
             }}
           >
-            <Badge badgeContent={activeFilterCount} color="warning">
-              <FilterAltIcon sx={{ fontSize: 18 }} />
-            </Badge>
+            Filters
           </Button>
 
           {/* Reset Button on Mobile */}
@@ -474,24 +487,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         </Box>
       </Box>
 
-      {/* ROW 2 (Mobile only): Horizontal Scrollable Segmented Filter Pills */}
-      <Box
-        sx={{
-          display: { xs: 'flex', sm: 'none' },
-          alignItems: 'center',
-          gap: 1,
-          overflowX: 'auto',
-          py: 0.5,
-          width: '100%',
-          flexWrap: 'nowrap',
-          '::-webkit-scrollbar': { display: 'none' },
-        }}
-      >
+      {/* ROW 2 (Mobile only): Clean Full-Width Segmented Controls */}
+      <Box sx={{ display: { xs: 'flex', sm: 'none' }, flexDirection: 'column', gap: 1, width: '100%' }}>
         {/* Format Toggle for Mobile */}
         {onMediaTypeChange && (
           <ToggleButtonGroup
             value={selectedMediaType}
             exclusive
+            fullWidth
             onChange={(_, val) => val && onMediaTypeChange(val)}
             size="small"
             sx={{
@@ -499,17 +502,20 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               borderRadius: 2,
               p: 0.3,
               height: 34,
-              flexShrink: 0,
+              width: '100%',
               border: '1px solid rgba(255, 255, 255, 0.06)',
+              display: 'flex',
               '& .MuiToggleButton-root': {
+                flex: 1,
                 color: '#94A3B8',
                 border: 'none',
-                px: 1.2,
-                py: 0.3,
+                py: 0.4,
+                px: 0.5,
                 fontWeight: 600,
-                fontSize: '0.72rem',
+                fontSize: '0.74rem',
                 textTransform: 'none',
                 borderRadius: 1.5,
+                whiteSpace: 'nowrap',
                 '&.Mui-selected': {
                   backgroundColor: 'rgba(168, 85, 247, 0.22)',
                   color: '#F8FAFC',
@@ -529,6 +535,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         <ToggleButtonGroup
           value={status}
           exclusive
+          fullWidth
           onChange={(_, val) => val && onStatusChange(val)}
           size="small"
           sx={{
@@ -536,21 +543,27 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             borderRadius: 2,
             p: 0.3,
             height: 34,
-            flexShrink: 0,
+            width: '100%',
             border: '1px solid rgba(255, 255, 255, 0.06)',
+            display: 'flex',
             '& .MuiToggleButton-root': {
+              flex: 1,
               color: '#94A3B8',
               border: 'none',
-              px: 1.2,
-              py: 0.3,
+              py: 0.4,
+              px: 0.5,
               fontWeight: 600,
               fontSize: '0.72rem',
               textTransform: 'none',
               borderRadius: 1.5,
+              whiteSpace: 'nowrap',
               '&.Mui-selected': {
                 backgroundColor: '#E5A93C',
                 color: '#090D16',
                 fontWeight: 700,
+                '&:hover': {
+                  backgroundColor: '#F5C869',
+                },
               },
             },
           }}
@@ -561,6 +574,110 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           <ToggleButton value="watched">Watched</ToggleButton>
         </ToggleButtonGroup>
       </Box>
+
+      {/* Active Filter Chips Summary (Shows on all screens when non-default filters active) */}
+      {activeFilterCount > 0 && (
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.8,
+            flexWrap: 'wrap',
+            py: 0.5,
+            px: 0.2,
+          }}
+        >
+          <Typography variant="caption" sx={{ color: '#E5A93C', fontWeight: 700, fontSize: '0.72rem', mr: 0.2 }}>
+            Active ({activeFilterCount}):
+          </Typography>
+          {selectedGenre !== undefined && selectedGenre !== null && selectedGenre !== '' && (
+            <Chip
+              size="small"
+              label={`Genre: ${allGenresList.find(g => String(g.tmdb_id || g.id || g.name) === String(selectedGenre))?.name || selectedGenre}`}
+              onDelete={() => onGenreChange(undefined)}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(229, 169, 60, 0.15)', color: '#E5A93C' }}
+            />
+          )}
+          {selectedLanguage && (
+            <Chip
+              size="small"
+              label={`Lang: ${LANGUAGE_OPTIONS.find(l => l.code === selectedLanguage)?.name || selectedLanguage}`}
+              onDelete={() => onLanguageChange(undefined)}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(229, 169, 60, 0.15)', color: '#E5A93C' }}
+            />
+          )}
+          {selectedOtt && (
+            <Chip
+              size="small"
+              label={`OTT: ${selectedOtt}`}
+              onDelete={() => onOttChange(undefined)}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(229, 169, 60, 0.15)', color: '#E5A93C' }}
+            />
+          )}
+          {isYearActive && (
+            <Chip
+              size="small"
+              label={`Year: ${localYearRange[0]}–${localYearRange[1]}`}
+              onDelete={() => {
+                const val: [number, number] = [MIN_YEAR, CURRENT_YEAR];
+                setLocalYearRange(val);
+                if (onYearRangeChange) onYearRangeChange(val);
+              }}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8' }}
+            />
+          )}
+          {isRatingActive && (
+            <Chip
+              size="small"
+              label={`Rating: ${localRatingRange[0]}–${localRatingRange[1]} ★`}
+              onDelete={() => {
+                const val: [number, number] = [1, 5];
+                setLocalRatingRange(val);
+                if (onRatingRangeChange) onRatingRangeChange(val);
+              }}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(229, 169, 60, 0.15)', color: '#E5A93C' }}
+            />
+          )}
+          {selectedTag && (
+            <Chip
+              size="small"
+              label={`Tag: ${sortedTags.find(t => t.id === selectedTag)?.name || selectedTag}`}
+              onDelete={() => onTagChange(undefined)}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(229, 169, 60, 0.15)', color: '#E5A93C' }}
+            />
+          )}
+          {isFavorite && (
+            <Chip
+              size="small"
+              label="Favorites Only"
+              onDelete={onFavoriteToggle}
+              sx={{ height: 24, fontSize: '0.7rem', backgroundColor: 'rgba(239, 68, 68, 0.15)', color: '#EF4444' }}
+            />
+          )}
+          <Button
+            size="small"
+            onClick={() => {
+              setSearchInput('');
+              if (onSearchChange) onSearchChange('');
+              setLocalYearRange([MIN_YEAR, CURRENT_YEAR]);
+              setLocalRatingRange([1, 5]);
+              onReset();
+            }}
+            sx={{
+              height: 24,
+              fontSize: '0.7rem',
+              color: '#94A3B8',
+              p: 0,
+              minWidth: 'auto',
+              textTransform: 'none',
+              textDecoration: 'underline',
+              '&:hover': { color: '#E5A93C' },
+            }}
+          >
+            Clear all
+          </Button>
+        </Box>
+      )}
 
       {/* ROW 3: Detailed Filter Grid (Genre, Language, OTT, Year, Rating, Sort By, Reset) */}
       <Collapse in={mobileFiltersOpen} timeout="auto">
@@ -573,15 +690,21 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               md: 'repeat(4, 1fr)',
               lg: 'repeat(auto-fit, minmax(130px, 1fr))',
             },
-            gap: { xs: 1, sm: 1.25 },
+            rowGap: { xs: 2.25, sm: 2 },
+            columnGap: { xs: 1.25, sm: 1.5 },
+            pt: { xs: 1.5, sm: 1 },
+            pb: { xs: 0.5, sm: 0.5 },
             alignItems: 'center',
             width: '100%',
           }}
         >
           {/* Genre Dropdown */}
           <FormControl size="small" sx={{ width: '100%' }}>
-            <InputLabel sx={{ color: '#94A3B8', fontSize: '0.8rem' }}>Genre</InputLabel>
+            <InputLabel shrink sx={{ color: '#94A3B8', fontSize: '0.8rem', backgroundColor: '#0B0F19', px: 0.5, zIndex: 1 }}>
+              Genre
+            </InputLabel>
             <Select
+              displayEmpty
               value={selectedGenre !== undefined && selectedGenre !== null ? String(selectedGenre) : ''}
               label="Genre"
               onChange={(e) => {
@@ -596,6 +719,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 borderRadius: 2,
                 '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
                 '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
+                '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
               }}
             >
               <MenuItem value=""><em>All Genres</em></MenuItem>
@@ -627,8 +751,11 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
           {/* Language Dropdown */}
           <FormControl size="small" sx={{ width: '100%' }}>
-            <InputLabel sx={{ color: '#94A3B8', fontSize: '0.8rem' }}>Language</InputLabel>
+            <InputLabel shrink sx={{ color: '#94A3B8', fontSize: '0.8rem', backgroundColor: '#0B0F19', px: 0.5, zIndex: 1 }}>
+              Language
+            </InputLabel>
             <Select
+              displayEmpty
               value={selectedLanguage || ''}
               label="Language"
               onChange={(e) => onLanguageChange(e.target.value || undefined)}
@@ -640,6 +767,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 borderRadius: 2,
                 '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
                 '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
+                '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
               }}
             >
               <MenuItem value=""><em>All Languages</em></MenuItem>
@@ -651,8 +779,11 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
           {/* OTT Platform Dropdown */}
           <FormControl size="small" sx={{ width: '100%' }}>
-            <InputLabel sx={{ color: '#94A3B8', fontSize: '0.8rem' }}>OTT Platform</InputLabel>
+            <InputLabel shrink sx={{ color: '#94A3B8', fontSize: '0.8rem', backgroundColor: '#0B0F19', px: 0.5, zIndex: 1 }}>
+              OTT Platform
+            </InputLabel>
             <Select
+              displayEmpty
               value={selectedOtt || ''}
               label="OTT Platform"
               onChange={(e) => onOttChange(e.target.value || undefined)}
@@ -664,6 +795,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 borderRadius: 2,
                 '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
                 '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
+                '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
               }}
             >
               <MenuItem value=""><em>All Streaming</em></MenuItem>
@@ -689,36 +821,58 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           </FormControl>
 
           {/* Year Range Button & Popover */}
-          <Button
-            size="small"
-            fullWidth
-            onClick={(e) => setYearAnchorEl(e.currentTarget)}
-            sx={{
-              height: 38,
-              px: 1.5,
-              color: isYearActive ? '#38BDF8' : '#F8FAFC',
-              backgroundColor: isYearActive ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-              border: isYearActive ? '1px solid #38BDF8' : '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: 2,
-              textTransform: 'none',
-              fontSize: '0.82rem',
-              fontWeight: isYearActive ? 700 : 500,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              '&:hover': {
-                backgroundColor: isYearActive ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-                borderColor: isYearActive ? '#38BDF8' : 'rgba(255, 255, 255, 0.3)',
-              },
-            }}
-          >
-            <CalendarMonthIcon sx={{ fontSize: 16, mr: 0.8, color: isYearActive ? '#38BDF8' : '#94A3B8' }} />
-            <Typography noWrap sx={{ fontSize: '0.82rem', fontWeight: isYearActive ? 700 : 500 }}>
-              {isYearActive
-                ? (localYearRange[0] === localYearRange[1] ? `${localYearRange[0]}` : `${localYearRange[0]}–${localYearRange[1]}`)
-                : 'Year'}
+          <Box sx={{ position: 'relative', width: '100%' }}>
+            <Typography
+              variant="caption"
+              sx={{
+                position: 'absolute',
+                top: -8,
+                left: 10,
+                backgroundColor: '#0B0F19',
+                px: 0.6,
+                fontSize: '0.72rem',
+                color: isYearActive ? '#38BDF8' : '#94A3B8',
+                fontWeight: 600,
+                zIndex: 2,
+                lineHeight: 1,
+              }}
+            >
+              Release Year
             </Typography>
-          </Button>
+            <Button
+              size="small"
+              fullWidth
+              onClick={(e) => setYearAnchorEl(e.currentTarget)}
+              sx={{
+                height: 38,
+                px: 1.5,
+                color: isYearActive ? '#38BDF8' : '#F8FAFC',
+                backgroundColor: isYearActive ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255, 255, 255, 0.03)',
+                border: isYearActive ? '1px solid #38BDF8' : '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: 2,
+                textTransform: 'none',
+                fontSize: '0.82rem',
+                fontWeight: isYearActive ? 700 : 500,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                '&:hover': {
+                  backgroundColor: isYearActive ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                  borderColor: isYearActive ? '#38BDF8' : 'rgba(255, 255, 255, 0.3)',
+                },
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                <CalendarMonthIcon sx={{ fontSize: 16, mr: 0.8, color: isYearActive ? '#38BDF8' : '#94A3B8', flexShrink: 0 }} />
+                <Typography noWrap sx={{ fontSize: '0.82rem', fontWeight: isYearActive ? 700 : 500 }}>
+                  {isYearActive
+                    ? (localYearRange[0] === localYearRange[1] ? `${localYearRange[0]}` : `${localYearRange[0]}–${localYearRange[1]}`)
+                    : 'All Years'}
+                </Typography>
+              </Box>
+              <KeyboardArrowDownIcon sx={{ fontSize: 18, color: '#94A3B8', flexShrink: 0 }} />
+            </Button>
+          </Box>
 
           <Popover
             open={Boolean(yearAnchorEl)}
@@ -848,36 +1002,58 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           </Popover>
 
           {/* Rating Range Button & Popover */}
-          <Button
-            size="small"
-            fullWidth
-            onClick={(e) => setRatingAnchorEl(e.currentTarget)}
-            sx={{
-              height: 38,
-              px: 1.5,
-              color: isRatingActive ? '#E5A93C' : '#F8FAFC',
-              backgroundColor: isRatingActive ? 'rgba(229, 169, 60, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-              border: isRatingActive ? '1px solid #E5A93C' : '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: 2,
-              textTransform: 'none',
-              fontSize: '0.82rem',
-              fontWeight: isRatingActive ? 700 : 500,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              '&:hover': {
-                backgroundColor: isRatingActive ? 'rgba(229, 169, 60, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-                borderColor: isRatingActive ? '#E5A93C' : 'rgba(255, 255, 255, 0.3)',
-              },
-            }}
-          >
-            <StarIcon sx={{ fontSize: 16, mr: 0.8, color: isRatingActive ? '#E5A93C' : '#94A3B8' }} />
-            <Typography noWrap sx={{ fontSize: '0.82rem', fontWeight: isRatingActive ? 700 : 500 }}>
-              {isRatingActive
-                ? `${localRatingRange[0].toFixed(1)}–${localRatingRange[1].toFixed(1)} ★`
-                : 'Rating'}
+          <Box sx={{ position: 'relative', width: '100%' }}>
+            <Typography
+              variant="caption"
+              sx={{
+                position: 'absolute',
+                top: -8,
+                left: 10,
+                backgroundColor: '#0B0F19',
+                px: 0.6,
+                fontSize: '0.72rem',
+                color: isRatingActive ? '#E5A93C' : '#94A3B8',
+                fontWeight: 600,
+                zIndex: 2,
+                lineHeight: 1,
+              }}
+            >
+              Star Rating
             </Typography>
-          </Button>
+            <Button
+              size="small"
+              fullWidth
+              onClick={(e) => setRatingAnchorEl(e.currentTarget)}
+              sx={{
+                height: 38,
+                px: 1.5,
+                color: isRatingActive ? '#E5A93C' : '#F8FAFC',
+                backgroundColor: isRatingActive ? 'rgba(229, 169, 60, 0.12)' : 'rgba(255, 255, 255, 0.03)',
+                border: isRatingActive ? '1px solid #E5A93C' : '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: 2,
+                textTransform: 'none',
+                fontSize: '0.82rem',
+                fontWeight: isRatingActive ? 700 : 500,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                '&:hover': {
+                  backgroundColor: isRatingActive ? 'rgba(229, 169, 60, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                  borderColor: isRatingActive ? '#E5A93C' : 'rgba(255, 255, 255, 0.3)',
+                },
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                <StarIcon sx={{ fontSize: 16, mr: 0.8, color: isRatingActive ? '#E5A93C' : '#94A3B8', flexShrink: 0 }} />
+                <Typography noWrap sx={{ fontSize: '0.82rem', fontWeight: isRatingActive ? 700 : 500 }}>
+                  {isRatingActive
+                    ? `${localRatingRange[0].toFixed(1)}–${localRatingRange[1].toFixed(1)} ★`
+                    : 'All Ratings'}
+                </Typography>
+              </Box>
+              <KeyboardArrowDownIcon sx={{ fontSize: 18, color: '#94A3B8', flexShrink: 0 }} />
+            </Button>
+          </Box>
 
           <Popover
             open={Boolean(ratingAnchorEl)}
@@ -975,8 +1151,11 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           {/* Tag Dropdown */}
           {availableTags.length > 0 && (
             <FormControl size="small" sx={{ width: '100%' }}>
-              <InputLabel sx={{ color: '#94A3B8', fontSize: '0.8rem' }}>Tag</InputLabel>
+              <InputLabel shrink sx={{ color: '#94A3B8', fontSize: '0.8rem', backgroundColor: '#0B0F19', px: 0.5, zIndex: 1 }}>
+                Tag
+              </InputLabel>
               <Select
+                displayEmpty
                 value={selectedTag || ''}
                 label="Tag"
                 onChange={(e) => onTagChange(e.target.value || undefined)}
@@ -988,6 +1167,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                   borderRadius: 2,
                   '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
                   '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
+                  '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
                 }}
               >
                 <MenuItem value=""><em>All Tags</em></MenuItem>
@@ -1000,8 +1180,11 @@ export const FilterBar: React.FC<FilterBarProps> = ({
 
           {/* Sort Selector */}
           <FormControl size="small" sx={{ width: '100%' }}>
-            <InputLabel sx={{ color: '#94A3B8', fontSize: '0.8rem' }}>Sort By</InputLabel>
+            <InputLabel shrink sx={{ color: '#94A3B8', fontSize: '0.8rem', backgroundColor: '#0B0F19', px: 0.5, zIndex: 1 }}>
+              Sort By
+            </InputLabel>
             <Select
+              displayEmpty
               value={sortBy}
               label="Sort By"
               onChange={(e) => onSortChange(e.target.value)}
@@ -1013,6 +1196,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 borderRadius: 2,
                 '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.1)' },
                 '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
+                '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#E5A93C' },
               }}
             >
               <MenuItem value="added_at">Recently Added</MenuItem>
@@ -1024,8 +1208,15 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             </Select>
           </FormControl>
 
-          {/* Desktop/Tablet Reset Button with Active Badge */}
-          <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', justifyContent: 'center' }}>
+          {/* Reset Button (Mobile span 2 cols, Desktop single col) */}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gridColumn: { xs: 'span 2', sm: 'auto' },
+            }}
+          >
             <Tooltip title={activeFilterCount > 0 ? `Reset ${activeFilterCount} active filters` : 'Reset filters'}>
               <Button
                 size="small"
@@ -1056,7 +1247,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                   '&.Mui-disabled': { color: '#475569', borderColor: 'rgba(255, 255, 255, 0.04)' },
                 }}
               >
-                Reset
+                Reset All Filters
               </Button>
             </Tooltip>
           </Box>
