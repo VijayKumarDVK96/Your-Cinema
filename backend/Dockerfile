@@ -41,6 +41,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY package.json ./
 
+# Subtitle extraction writes files at runtime while the app runs as node.
+RUN mkdir -p /app/cache/subtitles && chown -R node:node /app/cache
+
 # Run with non-root user
 USER node
 

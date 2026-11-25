@@ -394,8 +394,6 @@ export const UniversalPlayer: React.FC = () => {
       setSelectedSubtitleId(defaultSubtitlesEnabled ? 'default' : 'off');
       setShowStatsForNerds(false);
       setShowShortcutsHelp(false);
-      // Tell the readiness effect that this session's flags are now fresh.
-      setSessionResetId(sessionIdRef.current);
     }
     return () => {
       if (seekRetryTimerRef.current) {
