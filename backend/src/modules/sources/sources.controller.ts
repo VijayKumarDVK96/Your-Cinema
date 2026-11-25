@@ -15,8 +15,57 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-const mediaInfoCache = new Map<string, { audioTracks: any[]; subtitleTracks: any[]; fileName?: string; isMkv?: boolean; isTranscoded?: boolean; timestamp: number }>();
+const mediaInfoCache = new Map<string, { audioTracks: any[]; subtitleTracks: any[]; video?: { width: number; height: number } | null; fileName?: string; isMkv?: boolean; isTranscoded?: boolean; timestamp: number }>();
 const subtitleCache = new Map<string, string>();
+
+// ISO 639 language codes (2- and 3-letter) → human readable names. MKV files
+// frequently store a release-group watermark in the track *title* tag; showing
+// that to the user is worse than showing the language.
+const LANGUAGE_NAMES: Record<string, string> = {
+  eng: 'English', en: 'English',
+  tam: 'Tamil', ta: 'Tamil',
+  mal: 'Malayalam', ml: 'Malayalam',
+  hin: 'Hindi', hi: 'Hindi',
+  tel: 'Telugu', te: 'Telugu',
+  kan: 'Kannada', kn: 'Kannada',
+  mar: 'Marathi', mr: 'Marathi',
+  ben: 'Bengali', bn: 'Bengali',
+  guj: 'Gujarati', gu: 'Gujarati',
+  pun: 'Punjabi', pa: 'Punjabi',
+  urd: 'Urdu', ur: 'Urdu',
+  ara: 'Arabic', ar: 'Arabic',
+  spa: 'Spanish', es: 'Spanish',
+  fre: 'French', fra: 'French', fr: 'French',
+  ger: 'German', deu: 'German', de: 'German',
+  ita: 'Italian', it: 'Italian',
+  por: 'Portuguese', pt: 'Portuguese',
+  rus: 'Russian', ru: 'Russian',
+  jpn: 'Japanese', ja: 'Japanese',
+  kor: 'Korean', ko: 'Korean',
+  chi: 'Chinese', zho: 'Chinese', zh: 'Chinese',
+  dut: 'Dutch', nld: 'Dutch', nl: 'Dutch',
+  tur: 'Turkish', tr: 'Turkish',
+};
+
+function humanLanguage(code?: string): string {
+  const key = (code || '').toLowerCase().trim();
+  if (!key) return '';
+  return LANGUAGE_NAMES[key] || key.toUpperCase();
+}
+
+/**
+ * Returns a usable track title, or '' when the tag is really a release-group /
+ * piracy-site watermark ("www.1TamilMV.cards") rather than a language name.
+ */
+function sanitizeTrackTitle(raw?: string): string {
+  const title = (raw || '').trim();
+  if (!title) return '';
+  if (title.length > 48) return '';
+  if (/https?:\/\/|www\.|\.(com|net|org|in|me|tv|xyz|top|site|club|link|cards|app)\b/i.test(title)) return '';
+  if (/(tamilmv|1tamil|isaimini|moviesda|movierulz|katmovie|telegram|@[a-z0-9_]+)/i.test(title)) return '';
+  if (/^[\s\-_.\[\]()]+$/.test(title)) return '';
+  return title;
+}
 
 interface DriveDirectInfo {
   directUrl: string;
@@ -582,6 +631,7 @@ export class SourcesController {
         return sendSuccess(res, {
           audioTracks: cached.audioTracks,
           subtitleTracks: cached.subtitleTracks,
+          video: cached.video || null,
           fileName: cached.fileName || '',
           isMkv: Boolean(cached.isMkv),
           isTranscoded: Boolean(cached.isTranscoded),
@@ -600,7 +650,7 @@ export class SourcesController {
         '-rw_timeout', '10000000',
         '-probesize', '2M',
         '-analyzeduration', '2M',
-        '-show_entries', 'stream=index,codec_type,codec_name:stream_tags=language,title',
+        '-show_entries', 'stream=index,codec_type,codec_name,width,height:stream_tags=language,title',
         '-of', 'json',
         buildDriveRawProxyUrl(fileId, streamToken),
       ]);
@@ -620,26 +670,27 @@ export class SourcesController {
           const parsed = JSON.parse(stdout || '{}');
           const streams: any[] = parsed.streams || [];
 
+          const videoStream = streams.find((s) => s.codec_type === 'video');
+          const videoInfo = videoStream && videoStream.width && videoStream.height
+            ? { width: Number(videoStream.width), height: Number(videoStream.height) }
+            : null;
+
           // Use audio-relative index (0, 1, 2...) not global stream index
           let audioRelIdx = 0;
           const audioTracks = streams
             .filter((s) => s.codec_type === 'audio')
             .map((s) => {
               const rawLang = (s.tags?.language || s.tags?.LANGUAGE || '').toLowerCase().trim();
-              const title = s.tags?.title || s.tags?.TITLE || '';
-              let langLabel = rawLang ? rawLang.toUpperCase() : '';
-              if (['amh', 'lit', 'und'].includes(rawLang) || !rawLang) {
-                langLabel = audioRelIdx === 0 ? 'English (Main)' : `Audio ${audioRelIdx + 1}`;
-              } else if (rawLang === 'en' || rawLang === 'eng') {
-                langLabel = 'English';
-              }
-              const label = title || `${langLabel} (${s.codec_name || 'audio'})`;
+              const cleanTitle = sanitizeTrackTitle(s.tags?.title || s.tags?.TITLE);
+              const langName = humanLanguage(rawLang);
+              const codecLabel = String(s.codec_name || 'audio').toUpperCase();
+              const fallbackLabel = langName ? `${langName} (${codecLabel})` : `Audio ${audioRelIdx + 1}`;
               const track = {
                 id: `audio-${audioRelIdx}`,
                 index: audioRelIdx,
                 globalIndex: s.index,
-                label,
-                language: rawLang || 'en',
+                label: cleanTitle || fallbackLabel,
+                language: rawLang || 'und',
                 codec: s.codec_name,
                 selected: audioRelIdx === 0,
               };
@@ -652,20 +703,16 @@ export class SourcesController {
             .filter((s) => s.codec_type === 'subtitle')
             .map((s) => {
               const rawLang = (s.tags?.language || s.tags?.LANGUAGE || '').toLowerCase().trim();
-              const title = s.tags?.title || s.tags?.TITLE || '';
-              let langLabel = rawLang ? rawLang.toUpperCase() : '';
-              if (['amh', 'lit', 'und'].includes(rawLang) || !rawLang) {
-                langLabel = 'English';
-              } else if (rawLang === 'en' || rawLang === 'eng') {
-                langLabel = 'English';
-              }
-              const label = title || `${langLabel} Subtitles`;
+              const cleanTitle = sanitizeTrackTitle(s.tags?.title || s.tags?.TITLE);
+              const langName = humanLanguage(rawLang);
+              const label = cleanTitle
+                || (langName ? `${langName} Subtitles` : `Subtitle ${subRelIdx + 1}`);
               const track = {
                 id: `sub-${subRelIdx}`,
                 index: subRelIdx,
                 streamIndex: s.index,
                 label,
-                language: rawLang || 'en',
+                language: rawLang || 'und',
                 src: `/api/sources/drive/${fileId}/subtitles/${subRelIdx}`,
                 default: subRelIdx === 0,
               };
@@ -679,6 +726,7 @@ export class SourcesController {
             mediaInfoCache.set(cacheKey, {
               audioTracks,
               subtitleTracks,
+              video: videoInfo,
               fileName: info.fileName,
               isMkv: Boolean(info.isMkvOrNonMp4),
               isTranscoded: Boolean(info.isMkvOrNonMp4),
@@ -693,6 +741,7 @@ export class SourcesController {
           return sendSuccess(res, {
             audioTracks,
             subtitleTracks,
+            video: videoInfo,
             fileName: info.fileName || '',
             isMkv: Boolean(info.isMkvOrNonMp4),
             isTranscoded: Boolean(info.isMkvOrNonMp4),
@@ -701,6 +750,7 @@ export class SourcesController {
           return sendSuccess(res, {
             audioTracks: [],
             subtitleTracks: [],
+            video: null,
             fileName: info.fileName || '',
             isMkv: Boolean(info.isMkvOrNonMp4),
             isTranscoded: Boolean(info.isMkvOrNonMp4),
@@ -713,6 +763,7 @@ export class SourcesController {
         return sendSuccess(res, {
           audioTracks: [],
           subtitleTracks: [],
+          video: null,
           fileName: info.fileName || '',
           isMkv: Boolean(info.isMkvOrNonMp4),
           isTranscoded: Boolean(info.isMkvOrNonMp4),
@@ -934,6 +985,12 @@ export class SourcesController {
           '-rw_timeout', '25000000',
           '-probesize', '2M',
           '-analyzeduration', '2M',
+          // Pace the source reads. Without this FFmpeg races through the whole
+          // Drive file (and the browser buffers it all), burning mobile data and
+          // memory. A short initial burst keeps start-up latency low while the
+          // steady-state rate stays just ahead of realtime playback.
+          '-readrate', isLowBandwidth ? '1.3' : '1.8',
+          '-readrate_initial_burst', isLowBandwidth ? '8' : '15',
           ...(seekSec > 0 ? ['-ss', String(seekSec)] : []),
           '-i', buildDriveRawProxyUrl(fileId, streamToken),
           '-map', '0:v:0',

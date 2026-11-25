@@ -96,8 +96,6 @@ import '@vidstack/react/player/styles/default/captions.css';
 import {
   MediaPlayer,
   MediaProvider,
-  Track,
-  Captions,
   type MediaPlayerInstance,
 } from '@vidstack/react';
 
@@ -206,6 +204,30 @@ export const UniversalPlayer: React.FC = () => {
   // Short-lived, file-scoped token for OAuth-protected Drive files.
   const [driveStreamToken, setDriveStreamToken] = useState<string | null>(null);
   const [driveAuthReady, setDriveAuthReady] = useState<boolean>(false);
+  // Container type/metadata must be known *before* the media element mounts:
+  // otherwise an MKV briefly mounts as a direct MP4 stream, which cannot seek
+  // and corrupts the resume position.
+  const [driveInfoReady, setDriveInfoReady] = useState<boolean>(true);
+  const [driveFileIsMkv, setDriveFileIsMkv] = useState<boolean>(false);
+
+  // The video stage is sized to the stream's real aspect ratio so the control
+  // bar and subtitles hug the picture instead of floating in letterbox space.
+  const [stageHost, setStageHost] = useState<HTMLDivElement | null>(null);
+  const [videoAspect, setVideoAspect] = useState<number>(16 / 9);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+
+  // Every open (even of the same movie) gets a fresh session id. Readiness
+  // flags from the previous session are therefore never reused to mount the
+  // media element early, which used to send one stream request to the wrong
+  // resume position and then immediately remount at the right one.
+  const sessionIdRef = useRef<number>(0);
+  const sessionKeyRef = useRef<string>('');
+  const [readySessionId, setReadySessionId] = useState<number>(-1);
+  const sessionKey = `${isOpen ? 'o' : 'c'}:${activeMovie?.user_movie_id || ''}:${activeSource?.id || ''}`;
+  if (sessionKeyRef.current !== sessionKey) {
+    sessionKeyRef.current = sessionKey;
+    sessionIdRef.current += 1;
+  }
 
   const withDriveStreamToken = useCallback((url: string): string => {
     if (!driveStreamToken) return url;
@@ -353,6 +375,10 @@ export const UniversalPlayer: React.FC = () => {
       setProgressReady(false);
       setDriveStreamToken(null);
       setDriveAuthReady(false);
+      setDriveInfoReady(!isDriveSource(activeSource));
+      setDriveFileIsMkv(false);
+      setStageSize(null);
+      setVideoAspect(16 / 9);
       setBufferedSec(0);
       setIsPlaying(true);
       setControlsVisible(true);
@@ -368,6 +394,8 @@ export const UniversalPlayer: React.FC = () => {
       setSelectedSubtitleId(defaultSubtitlesEnabled ? 'default' : 'off');
       setShowStatsForNerds(false);
       setShowShortcutsHelp(false);
+      // Tell the readiness effect that this session's flags are now fresh.
+      setSessionResetId(sessionIdRef.current);
     }
     return () => {
       if (seekRetryTimerRef.current) {
@@ -480,11 +508,56 @@ export const UniversalPlayer: React.FC = () => {
     };
   }, [isOpen, isDrive, driveFileId]);
 
+  // Resolve the container type before mounting the media element. The stream
+  // endpoint always remuxes non-MP4 files, but the client must know that too:
+  // a "direct" (seekable) assumption on a growing remux stream jumps to 0:00
+  // on every seek and skips the resume timestamp entirely.
+  useEffect(() => {
+    if (!isOpen || !isDrive || !driveFileId) {
+      setDriveInfoReady(true);
+      return;
+    }
+    if (!driveAuthReady) return;
+
+    let cancelled = false;
+    setDriveInfoReady(false);
+
+    api.get(withDriveStreamToken(`/sources/drive/${driveFileId}/info`))
+      .then((res) => {
+        if (cancelled) return;
+        const data = res.data?.data;
+        if (data?.isMkv) {
+          setDriveFileIsMkv(true);
+          setIsTranscodedStream(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setDriveInfoReady(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isDrive, driveFileId, driveAuthReady, withDriveStreamToken]);
+
+  // Mark this session ready only once every prerequisite for *this* open has
+  // resolved. The computed value below is then used to gate the media element.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!progressReady || !driveAuthReady || !driveInfoReady) return;
+    if (readySessionId !== sessionIdRef.current) {
+      setReadySessionId(sessionIdRef.current);
+    }
+  }, [isOpen, progressReady, driveAuthReady, driveInfoReady, readySessionId]);
+
+  const sessionReady = isOpen && readySessionId === sessionIdRef.current;
+
   // Decide synchronously (before the first stream request) whether this file
   // needs the FFmpeg transcode/remux pipeline. Doing this after mount caused a
   // broken raw-MKV first load that could not be seeked.
   const sourceFileName = (activeSource?.file_name || activeSource?.external_url || '').toLowerCase();
-  const isMkvSource = sourceFileName.includes('.mkv') || sourceFileName.includes('matroska');
+  const isMkvSource = sourceFileName.includes('.mkv') || sourceFileName.includes('matroska') || driveFileIsMkv;
   // Browsers can play some MKVs but cannot seek them reliably, so MKV always
   // goes through the remux/transcode pipeline even when Direct is selected.
   const forceDirect = streamQuality === 'direct' && !isMkvSource;
@@ -516,6 +589,10 @@ export const UniversalPlayer: React.FC = () => {
         if (data?.isTranscoded || data?.isMkv) {
           setIsTranscodedStream(true);
         }
+        if (data?.video?.width > 0 && data?.video?.height > 0) {
+          const next = data.video.width / data.video.height;
+          setVideoAspect((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
+        }
         if (data?.audioTracks && data.audioTracks.length > 0) {
           setAudioTracks(data.audioTracks);
           try {
@@ -543,9 +620,11 @@ export const UniversalPlayer: React.FC = () => {
     };
   }, [isOpen, isDrive, driveFileId, driveAuthReady, driveStreamToken, defaultSubtitlesEnabled, activeSource]);
 
-  // Save playback progress to backend
+  // Save playback progress to backend. Periodic/seek saves are "silent": they
+  // persist the position but skip query invalidation, otherwise the detail page
+  // and the whole movie list refetch every few seconds during playback.
   const saveProgress = useCallback(
-    async (sec: number, completed: boolean = false) => {
+    async (sec: number, completed: boolean = false, options?: { silent?: boolean }) => {
       if (!activeMovie) return;
       try {
         const safeSec = Math.max(0, Math.floor(sec));
@@ -555,10 +634,12 @@ export const UniversalPlayer: React.FC = () => {
           sourceId: activeSource?.id || null,
           sourceType: activeSource?.source_type || null,
         });
-        queryClient.invalidateQueries({ queryKey: ['movie', activeMovie.user_movie_id] });
-        queryClient.invalidateQueries({ queryKey: ['movies'] });
-        queryClient.invalidateQueries({ queryKey: ['my-movies'] });
-        queryClient.invalidateQueries({ queryKey: ['home'] });
+        if (!options?.silent) {
+          queryClient.invalidateQueries({ queryKey: ['movie', activeMovie.user_movie_id] });
+          queryClient.invalidateQueries({ queryKey: ['movies'] });
+          queryClient.invalidateQueries({ queryKey: ['my-movies'] });
+          queryClient.invalidateQueries({ queryKey: ['home'] });
+        }
       } catch (err) {
         // Ignore sync error
       }
@@ -611,6 +692,12 @@ export const UniversalPlayer: React.FC = () => {
       setShowWeakNetworkHint(false);
       streamRecoveryAttemptsRef.current = 0;
       if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
+      // Touch devices emit no pointer-move, so arm the auto-hide here; a tap
+      // on the stage brings the controls back.
+      if (isMobileOrTablet) {
+        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+        controlsTimeoutRef.current = setTimeout(() => setControlsVisible(false), 3500);
+      }
     };
 
     const onPause = () => {
@@ -618,15 +705,19 @@ export const UniversalPlayer: React.FC = () => {
       if (isSwitchingSourceRef.current) return;
       shouldResumePlaybackRef.current = false;
       const sec = Math.floor(absoluteFromVideo());
-      if (sec > 0) saveProgress(sec, false);
+      if (sec > 0) saveProgress(sec, false, { silent: true });
     };
 
     const onWaiting = () => {
       setIsBuffering(true);
+      // A seek / quality / audio switch intentionally restarts the stream and
+      // can take several seconds; that is not a weak connection. Only arm the
+      // warning for a genuine stall during uninterrupted playback.
+      if (isSwitchingSourceRef.current) return;
       if (bufferTimerRef.current) clearTimeout(bufferTimerRef.current);
       bufferTimerRef.current = setTimeout(() => {
         setShowWeakNetworkHint(true);
-      }, 4000);
+      }, 8000);
     };
 
     const onEnded = () => {
@@ -643,6 +734,12 @@ export const UniversalPlayer: React.FC = () => {
         video.volume = Math.max(0, Math.min(1, volume / 100));
         video.muted = isMuted || volume === 0;
         video.playbackRate = playbackSpeed;
+      } catch {}
+
+      try {
+        if (video.videoWidth > 0 && video.videoHeight > 0) {
+          setVideoAspect(video.videoWidth / video.videoHeight);
+        }
       } catch {}
 
       // Direct range streams are truly seekable, so resume there once metadata
@@ -683,7 +780,15 @@ export const UniversalPlayer: React.FC = () => {
       }
     };
 
-    const onProgress = () => updateBuffered();
+    const onProgress = () => {
+      updateBuffered();
+      // Data is flowing again — a prior stall warning is stale.
+      if (bufferTimerRef.current) {
+        clearTimeout(bufferTimerRef.current);
+        bufferTimerRef.current = null;
+      }
+      setShowWeakNetworkHint(false);
+    };
 
     const onError = () => {
       if (isSwitchingSourceRef.current || !isOpen) return;
@@ -789,7 +894,7 @@ export const UniversalPlayer: React.FC = () => {
     setStreamStartSec(target);
     initialSeekDoneRef.current = true;
     shouldResumePlaybackRef.current = autoplay;
-    saveProgress(target, false);
+    saveProgress(target, false, { silent: true });
 
     if (requiresTranscode) {
       // The FFmpeg output is a non-seekable fragmented MP4. Restart the stream
@@ -840,7 +945,7 @@ export const UniversalPlayer: React.FC = () => {
     setPlayerKey((k) => k + 1);
 
     if (safePos > 0) {
-      saveProgress(safePos, false);
+      saveProgress(safePos, false, { silent: true });
     }
   }, [getCurrentAbsoluteSec, getNativeVideo, saveProgress]);
 
@@ -869,7 +974,7 @@ export const UniversalPlayer: React.FC = () => {
     setPlayerKey((k) => k + 1);
 
     if (safePos > 0) {
-      saveProgress(safePos, false);
+      saveProgress(safePos, false, { silent: true });
     }
   }, [getCurrentAbsoluteSec, getNativeVideo, saveProgress]);
 
@@ -1089,32 +1194,39 @@ export const UniversalPlayer: React.FC = () => {
     return targetSec;
   }, [runtimeSec]);
 
-  const handleTimelineMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleTimelinePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
     const videoAtStart = getNativeVideo();
     const wasPlaying = videoAtStart ? !videoAtStart.paused : true;
     setIsDraggingTimeline(true);
+    scrubberContainerRef.current?.classList.add('dragging');
     previewTimelineScrub(e.clientX);
 
-    const handleMouseMove = (moveEvent: MouseEvent) => {
+    const handleMove = (moveEvent: PointerEvent) => {
       previewTimelineScrub(moveEvent.clientX);
     };
 
-    const handleMouseUp = () => {
+    const handleUp = () => {
       setIsDraggingTimeline(false);
+      scrubberContainerRef.current?.classList.remove('dragging');
       const target = dragSeekSecRef.current;
       dragSeekSecRef.current = null;
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
       if (target !== null) {
         commitSeek(target, wasPlaying);
       }
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
   };
 
-  const handleTimelineHoverMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleTimelineHoverMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     setHoverPercent(ratio * 100);
@@ -1214,6 +1326,22 @@ export const UniversalPlayer: React.FC = () => {
     if (isPlaying && !isDraggingTimeline) {
       setControlsVisible(false);
     }
+  };
+
+  // Touch devices have no pointer-move events, so a tap is the only way to
+  // reveal the (now auto-hiding) control bar.
+  const handleStageTap = () => {
+    if (!controlsVisible) {
+      setControlsVisible(true);
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+      if (isPlaying) {
+        controlsTimeoutRef.current = setTimeout(() => {
+          setControlsVisible(false);
+        }, 4000);
+      }
+      return;
+    }
+    handleTogglePlay();
   };
 
   // Keyboard hotkeys handler (Jellyfin / Plex shortcuts)
@@ -1332,7 +1460,7 @@ export const UniversalPlayer: React.FC = () => {
               } catch (e) {}
               if (event.data === window.YT.PlayerState.PAUSED) {
                 if (currentSecRef.current > 0) {
-                  saveProgress(currentSecRef.current, false);
+                  saveProgress(currentSecRef.current, false, { silent: true });
                 }
               }
               if (event.data === window.YT.PlayerState.ENDED) {
@@ -1371,20 +1499,82 @@ export const UniversalPlayer: React.FC = () => {
     }
   }, [isOpen, isYouTube, ytId, ytContainerId, playerKey]);
 
-  // Periodic timer for backend sync
+  // Periodic timer for backend sync (skips paused playback — nothing changed)
   useEffect(() => {
     if (!isOpen || !activeMovie) return;
 
     const saveTimer = setInterval(() => {
-      if (currentSecRef.current > 0) {
-        saveProgress(currentSecRef.current, false);
-      }
-    }, 8000);
+      if (currentSecRef.current <= 0) return;
+      const video = nativeVideoRef.current;
+      if (video ? video.paused : !isYouTube) return;
+      saveProgress(currentSecRef.current, false, { silent: true });
+    }, 10000);
 
     return () => {
       clearInterval(saveTimer);
     };
-  }, [isOpen, activeMovie, saveProgress]);
+  }, [isOpen, activeMovie, saveProgress, isYouTube]);
+
+  // Size the video stage to the stream's real aspect ratio. This keeps the
+  // custom control bar and subtitle overlay attached to the picture instead of
+  // floating at the bottom of a tall letterboxed screen (very noticeable on a
+  // phone in portrait).
+  useEffect(() => {
+    if (!isOpen || !isDrive || !stageHost) return;
+    const host = stageHost;
+
+    const compute = () => {
+      const availW = host.clientWidth;
+      const availH = host.clientHeight;
+      if (!availW || !availH) return;
+      const aspect = videoAspect > 0.2 && Number.isFinite(videoAspect) ? videoAspect : 16 / 9;
+      let width = availW;
+      let height = width / aspect;
+      if (height > availH) {
+        height = availH;
+        width = height * aspect;
+      }
+      const nw = Math.max(1, Math.round(width));
+      const nh = Math.max(1, Math.round(height));
+      setStageSize((prev) => (prev && prev.width === nw && prev.height === nh ? prev : { width: nw, height: nh }));
+    };
+
+    compute();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(compute) : null;
+    ro?.observe(host);
+    window.addEventListener('resize', compute);
+    window.addEventListener('orientationchange', compute);
+    document.addEventListener('fullscreenchange', compute);
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', compute);
+      window.removeEventListener('orientationchange', compute);
+      document.removeEventListener('fullscreenchange', compute);
+    };
+  }, [isOpen, isDrive, stageHost, videoAspect, playerKey]);
+
+  // The media element may finish loading before/after the event bridge attaches;
+  // read the real frame size from it as soon as it is available.
+  useEffect(() => {
+    if (!isOpen || !isDrive) return;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let attempts = 0;
+    const readAspect = () => {
+      const video = getNativeVideo();
+      if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+        const next = video.videoWidth / video.videoHeight;
+        setVideoAspect((prev) => (Math.abs(prev - next) < 0.001 ? prev : next));
+        if (timer) { clearInterval(timer); timer = null; }
+      }
+      if (++attempts > 240 && timer) { clearInterval(timer); timer = null; }
+    };
+    readAspect();
+    if (!timer) timer = setInterval(readAspect, 250);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [isOpen, isDrive, playerKey, getNativeVideo]);
 
   if (!isOpen || !activeMovie) return null;
 
@@ -1393,10 +1583,10 @@ export const UniversalPlayer: React.FC = () => {
       if (isYouTube && ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === 'function') {
         const t = ytPlayerRef.current.getCurrentTime();
         if (typeof t === 'number' && !isNaN(t) && t >= 0) {
-          saveProgress(Math.floor(t), false);
+          saveProgress(Math.floor(t), false, { silent: true });
         }
       } else if (currentSecRef.current > 0) {
-        saveProgress(currentSecRef.current, false);
+        saveProgress(currentSecRef.current, false, { silent: true });
       }
     } catch (e) {}
 
@@ -1434,7 +1624,7 @@ export const UniversalPlayer: React.FC = () => {
     if (isYouTube && ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === 'function') {
       currentSecRef.current = 0;
       setCurrentPlaybackSec(0);
-      saveProgress(0, false);
+      saveProgress(0, false, { silent: true });
       try {
         ytPlayerRef.current.seekTo(0, true);
         ytPlayerRef.current.playVideo();
@@ -1511,6 +1701,9 @@ export const UniversalPlayer: React.FC = () => {
     },
   }[playerThemeMode];
 
+  // Controls stay interactive while paused even if the auto-hide timer fired.
+  const controlsInteractive = controlsVisible || !isPlaying;
+
   return (
     <Dialog
       open={isOpen}
@@ -1555,6 +1748,7 @@ export const UniversalPlayer: React.FC = () => {
             label={playerThemeMode === 'jellyfin' ? 'Jellyfin Web Player' : (playerThemeMode === 'plex' ? 'Plex Cinema Player' : 'Ultra HD Player')}
             size="small"
             sx={{
+              display: { xs: 'none', sm: 'inline-flex' },
               height: 22,
               fontSize: '0.72rem',
               backgroundColor: themeStyles.badgeBg,
@@ -1583,7 +1777,7 @@ export const UniversalPlayer: React.FC = () => {
             <Chip
               label={activeMovie.release_date.substring(0, 4)}
               size="small"
-              sx={{ height: 20, fontSize: '0.68rem', backgroundColor: 'rgba(255,255,255,0.08)', color: '#CBD5E1', fontWeight: 700 }}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' }, height: 20, fontSize: '0.68rem', backgroundColor: 'rgba(255,255,255,0.08)', color: '#CBD5E1', fontWeight: 700 }}
             />
           )}
 
@@ -1602,6 +1796,7 @@ export const UniversalPlayer: React.FC = () => {
               }
               size="small"
               sx={{
+                display: { xs: 'none', sm: 'inline-flex' },
                 height: 22,
                 fontSize: '0.72rem',
                 backgroundColor: themeStyles.badgeBg,
@@ -1660,6 +1855,7 @@ export const UniversalPlayer: React.FC = () => {
               size="small"
               onClick={handleStartOver}
               sx={{
+                display: { xs: 'none', sm: 'inline-flex' },
                 color: '#94A3B8',
                 backgroundColor: 'rgba(255, 255, 255, 0.08)',
                 '&:hover': { color: '#FFF', backgroundColor: 'rgba(255, 255, 255, 0.15)' },
@@ -1675,6 +1871,7 @@ export const UniversalPlayer: React.FC = () => {
               size="small"
               onClick={handleMarkFinished}
               sx={{
+                display: { xs: 'none', sm: 'inline-flex' },
                 color: '#10B981',
                 backgroundColor: 'rgba(16, 185, 129, 0.12)',
                 '&:hover': { color: '#34D399', backgroundColor: 'rgba(16, 185, 129, 0.25)' },
@@ -1706,7 +1903,7 @@ export const UniversalPlayer: React.FC = () => {
             <IconButton
               size="small"
               onClick={(e) => setThemeMenuAnchor(e.currentTarget)}
-              sx={{ color: themeStyles.accentColor, backgroundColor: themeStyles.badgeBg, '&:hover': { backgroundColor: 'rgba(255,255,255,0.15)' } }}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: themeStyles.accentColor, backgroundColor: themeStyles.badgeBg, '&:hover': { backgroundColor: 'rgba(255,255,255,0.15)' } }}
             >
               <PaletteIcon sx={{ fontSize: 18 }} />
             </IconButton>
@@ -1751,6 +1948,7 @@ export const UniversalPlayer: React.FC = () => {
               size="small"
               onClick={() => setShowStatsForNerds((v) => !v)}
               sx={{
+                display: { xs: 'none', sm: 'inline-flex' },
                 color: showStatsForNerds ? themeStyles.accentColor : '#94A3B8',
                 backgroundColor: showStatsForNerds ? themeStyles.badgeBg : 'rgba(255, 255, 255, 0.08)',
                 '&:hover': { color: '#FFF', backgroundColor: 'rgba(255, 255, 255, 0.15)' },
@@ -1766,6 +1964,7 @@ export const UniversalPlayer: React.FC = () => {
               size="small"
               onClick={() => setShowShortcutsHelp((v) => !v)}
               sx={{
+                display: { xs: 'none', sm: 'inline-flex' },
                 color: showShortcutsHelp ? themeStyles.accentColor : '#94A3B8',
                 backgroundColor: showShortcutsHelp ? themeStyles.badgeBg : 'rgba(255, 255, 255, 0.08)',
                 '&:hover': { color: '#FFF', backgroundColor: 'rgba(255, 255, 255, 0.15)' },
@@ -2441,6 +2640,7 @@ export const UniversalPlayer: React.FC = () => {
         {/* Jellyfin & Plex Modern OTT Video Player for Google Drive with Subtitles, Audio Tracks & Auto Vertical Adaptor */}
         {isDrive && driveFileId && (
           <Box
+            ref={setStageHost}
             sx={{
               width: '100%',
               height: '100%',
@@ -2450,24 +2650,13 @@ export const UniversalPlayer: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              overflow: 'hidden',
               '& [data-media-player]': {
                 width: '100%',
                 height: '100%',
                 minHeight: 0,
                 backgroundColor: '#000',
                 borderRadius: 0,
-                objectFit: viewMode === 'fill' ? 'cover' : (viewMode === 'vertical-fit' ? 'scale-down' : 'contain'),
-                '--media-captions-offset': '68px',
-                '--media-cue-color': '#FFFFFF',
-                '--media-cue-bg': 'rgba(10, 15, 26, 0.85)',
-                '--media-cue-font-family': '"Outfit", "Inter", -apple-system, sans-serif',
-                '--media-cue-font-size': 'clamp(1.05rem, 2.2vw, 1.45rem)',
-                '--media-cue-font-weight': '700',
-                '--media-cue-line-height': '1.4',
-                '--media-cue-padding': '6px 14px',
-                '--media-cue-border-radius': '8px',
-                '--media-cue-text-shadow': '0 2px 6px rgba(0,0,0,0.95), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000',
-                '--media-cue-box-shadow': '0 4px 14px rgba(0,0,0,0.5)',
                 '--media-brand': themeStyles.accentColor,
                 '--video-brand': themeStyles.accentColor,
                 '--video-focus-ring-color': themeStyles.accentColor,
@@ -2476,37 +2665,31 @@ export const UniversalPlayer: React.FC = () => {
                 '--video-brand': themeStyles.accentColor,
               },
               '& video': {
-                objectFit: viewMode === 'fill' ? 'cover' : (viewMode === 'vertical-fit' ? 'contain' : 'contain'),
-              },
-              '& ::cue, & [data-part="cue"], & .vds-captions [data-part="cue"], & [data-media-captions] [data-part="cue"]': {
-                color: '#FFFFFF !important',
-                backgroundColor: 'rgba(10, 15, 26, 0.85) !important',
-                backgroundImage: 'none !important',
-                fontFamily: '"Outfit", "Inter", sans-serif !important',
-                fontWeight: '700 !important',
-                fontSize: 'clamp(1.05rem, 2.2vw, 1.45rem) !important',
-                lineHeight: '1.4 !important',
-                padding: '6px 14px !important',
-                borderRadius: '8px !important',
-                textShadow: '0 2px 6px rgba(0,0,0,0.95), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000 !important',
-                boxShadow: '0 4px 14px rgba(0,0,0,0.5) !important',
-                backdropFilter: 'blur(4px) !important',
-              },
-              '& [data-part="captions"], & .vds-captions, & media-captions': {
-                position: 'absolute !important',
-                bottom: '82px !important',
-                left: '0 !important',
-                right: '0 !important',
-                zIndex: '30 !important',
-                pointerEvents: 'none !important',
+                width: '100% !important',
+                height: '100% !important',
+                aspectRatio: 'auto !important',
+                objectFit: viewMode === 'fill' ? 'cover' : 'contain',
               },
             }}
             onMouseMove={handlePlayerMouseMove}
             onMouseLeave={handlePlayerMouseLeave}
-            key={`vidstack-stream-${playerKey}-${activeMovie.user_movie_id}-audio${selectedAudioIndex}-${requiresTranscode ? 'tc' : 'direct'}`}
           >
-            {!progressReady || !driveAuthReady ? (
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', minHeight: 320 }}>
+            {/* Stage is sized to the video's aspect ratio so overlays hug the
+                picture (instead of sitting in the letterbox on a phone). */}
+            <Box
+              key={`vidstack-stream-${playerKey}-${activeMovie.user_movie_id}-audio${selectedAudioIndex}-${requiresTranscode ? 'tc' : 'direct'}`}
+              sx={{
+                position: 'relative',
+                width: stageSize ? `${stageSize.width}px` : '100%',
+                height: stageSize ? `${stageSize.height}px` : '100%',
+                maxWidth: '100%',
+                maxHeight: '100%',
+                backgroundColor: '#000',
+                overflow: 'hidden',
+              }}
+            >
+            {!sessionReady ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', minHeight: 0 }}>
                 <CircularProgress sx={{ color: themeStyles.accentColor }} />
               </Box>
             ) : (
@@ -2521,59 +2704,63 @@ export const UniversalPlayer: React.FC = () => {
                 load="eager"
                 streamType="on-demand"
               >
-                <MediaProvider>
-                  {embeddedSubtitles.map((sub) => {
-                    const isDefaultTrack =
-                      selectedSubtitleId === sub.id ||
-                      (selectedSubtitleId === 'default' && (sub.default || sub.id === embeddedSubtitles[0]?.id));
-                    return (
-                      <Track
-                        key={sub.id}
-                        src={withDriveStreamToken(sub.src)}
-                        kind="subtitles"
-                        label={sub.label}
-                        lang={sub.language}
-                        type="vtt"
-                        default={isDefaultTrack}
-                      />
-                    );
-                  })}
-                </MediaProvider>
-                <Captions className="vds-captions" />
+                <MediaProvider />
               </MediaPlayer>
             )}
 
-            {/* Direct Cinema Subtitle Overlay (Dual Fallback with Vidstack Captions) */}
+            {/* Tap surface: reveals controls when hidden, then toggles playback. */}
+            <Box
+              onClick={handleStageTap}
+              sx={{
+                position: 'absolute',
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0,
+                zIndex: 24,
+                cursor: 'pointer',
+              }}
+            />
+
+            {/* Subtitle overlay — single renderer, anchored inside the video stage */}
             {activeSubtitleCue && (
               <Box
                 data-subtitle-overlay="true"
                 sx={{
                   position: 'absolute',
-                  bottom: controlsVisible ? '105px' : '48px',
-                  left: '50%',
-                  transform: 'translateX(-50%)',
+                  left: 0,
+                  right: 0,
+                  bottom: controlsVisible ? { xs: '86px', sm: '92px' } : { xs: '16px', sm: '24px' },
+                  display: 'flex',
+                  justifyContent: 'center',
+                  px: 1.2,
                   zIndex: 32,
                   pointerEvents: 'none',
-                  textAlign: 'center',
-                  maxWidth: '85%',
-                  px: { xs: 1.5, sm: 2.2 },
-                  py: { xs: 0.6, sm: 0.9 },
-                  backgroundColor: 'rgba(5, 7, 13, 0.88)',
-                  backdropFilter: 'blur(8px)',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.9)',
-                  color: '#FFFFFF',
-                  fontFamily: '"Outfit", "Inter", -apple-system, sans-serif',
-                  fontSize: 'clamp(1.05rem, 2.2vw, 1.45rem)',
-                  fontWeight: 700,
-                  lineHeight: 1.4,
-                  textShadow: '0 2px 4px #000, 0 0 10px rgba(0,0,0,0.95)',
-                  whiteSpace: 'pre-line',
                   transition: 'bottom 0.25s ease',
                 }}
               >
-                {activeSubtitleCue.text}
+                <Box
+                  sx={{
+                    textAlign: 'center',
+                    maxWidth: '92%',
+                    px: { xs: 1.2, sm: 2 },
+                    py: { xs: 0.45, sm: 0.75 },
+                    backgroundColor: 'rgba(5, 7, 13, 0.82)',
+                    backdropFilter: 'blur(8px)',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.85)',
+                    color: '#FFFFFF',
+                    fontFamily: '"Outfit", "Inter", -apple-system, sans-serif',
+                    fontSize: { xs: '0.92rem', sm: 'clamp(1rem, 1.6vw, 1.3rem)' },
+                    fontWeight: 700,
+                    lineHeight: 1.35,
+                    textShadow: '0 2px 4px #000, 0 0 10px rgba(0,0,0,0.95)',
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {activeSubtitleCue.text}
+                </Box>
               </Box>
             )}
 
@@ -2581,7 +2768,7 @@ export const UniversalPlayer: React.FC = () => {
                 controls are intentionally not used for Drive because the
                 transcode stream has no reliable native duration/seekable range. */}
             {progressReady && (
-              <Fade in={isMobileOrTablet || controlsVisible || !isPlaying}>
+              <Fade in={controlsVisible || !isPlaying}>
                 <Box
                   sx={{
                     position: 'absolute',
@@ -2592,7 +2779,7 @@ export const UniversalPlayer: React.FC = () => {
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    pointerEvents: 'none',
+                    pointerEvents: controlsInteractive ? 'auto' : 'none',
                     zIndex: 25,
                   }}
                 >
@@ -2604,7 +2791,7 @@ export const UniversalPlayer: React.FC = () => {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      pointerEvents: 'auto',
+                      pointerEvents: controlsInteractive ? 'auto' : 'none',
                     }}
                     onClick={handleTogglePlay}
                   >
@@ -2636,15 +2823,15 @@ export const UniversalPlayer: React.FC = () => {
                       px: { xs: 1.5, sm: 2.5 },
                       pt: 1.5,
                       pb: { xs: 1.5, sm: 2 },
-                      pointerEvents: 'auto',
+                      pointerEvents: controlsInteractive ? 'auto' : 'none',
                     }}
                   >
                     {/* YouTube-style Full-width Scrubber Bar with Buffer & Hover Preview */}
                     <Box
                       ref={scrubberContainerRef}
                       className="cinema-timeline-container"
-                      onMouseDown={handleTimelineMouseDown}
-                      onMouseMove={handleTimelineHoverMove}
+                      onPointerDown={handleTimelinePointerDown}
+                      onPointerMove={handleTimelineHoverMove}
                       onMouseLeave={() => setIsHoveringTimeline(false)}
                     >
                       <Box className="cinema-timeline-track">
@@ -2718,7 +2905,7 @@ export const UniversalPlayer: React.FC = () => {
                         </Tooltip>
 
                         {/* Volume Control */}
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 0.3 }}>
+                        <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 0.5, ml: 0.3 }}>
                           <Tooltip title={isMuted ? 'Unmute (M)' : 'Mute (M)'}>
                             <IconButton
                               onClick={handleToggleMute}
@@ -2761,7 +2948,8 @@ export const UniversalPlayer: React.FC = () => {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {formatPlaybackTime(currentPlaybackSec)} / {formatPlaybackTime(runtimeSec)}
+                          {formatPlaybackTime(currentPlaybackSec)}
+                          <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}> / {formatPlaybackTime(runtimeSec)}</Box>
                         </Typography>
                       </Box>
 
@@ -2773,6 +2961,7 @@ export const UniversalPlayer: React.FC = () => {
                             size="small"
                             onClick={(e) => setBufferMenuAnchor(e.currentTarget)}
                             sx={{
+                              display: { xs: 'none', sm: 'inline-flex' },
                               color: bufferChunkMode === '50mb' ? '#38BDF8' : '#F59E0B',
                               backgroundColor: bufferChunkMode === '50mb' ? 'rgba(56, 189, 248, 0.12)' : 'rgba(245, 158, 11, 0.12)',
                               p: { xs: 0.4, sm: 0.6 },
@@ -2909,7 +3098,7 @@ export const UniversalPlayer: React.FC = () => {
                         <Tooltip title="Picture-in-Picture">
                           <IconButton
                             onClick={handleTogglePiP}
-                            sx={{ color: '#CBD5E1', p: { xs: 0.4, sm: 0.6 }, '&:hover': { color: themeStyles.accentColor } }}
+                            sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: '#CBD5E1', p: { xs: 0.4, sm: 0.6 }, '&:hover': { color: themeStyles.accentColor } }}
                           >
                             <PictureInPictureAltIcon sx={{ fontSize: 18 }} />
                           </IconButton>
@@ -2930,6 +3119,7 @@ export const UniversalPlayer: React.FC = () => {
                 </Box>
               </Fade>
             )}
+            </Box>
           </Box>
         )}
 

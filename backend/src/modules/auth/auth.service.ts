@@ -54,7 +54,7 @@ export class AuthService {
         await pool.query(
           `INSERT INTO users (id, email, password_hash, name, avatar_url, preferred_languages, favorite_genres, preferred_runtime_min, preferred_runtime_max, exclude_watched_default)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-           ON CONFLICT (id) DO NOTHING`,
+           ON CONFLICT DO NOTHING`,
           [
             'a0000000-0000-0000-0000-000000000001',
             'demo@yourcinema.com',
@@ -151,7 +151,7 @@ export class AuthService {
         await pool.query(
           `INSERT INTO users (id, email, password_hash, name, avatar_url, preferred_languages, favorite_genres, preferred_runtime_min, preferred_runtime_max, exclude_watched_default)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-           ON CONFLICT (id) DO NOTHING`,
+           ON CONFLICT DO NOTHING`,
           [
             'a0000000-0000-0000-0000-000000000001',
             'demo@yourcinema.com',
@@ -165,7 +165,10 @@ export class AuthService {
             true,
           ]
         );
-        user = (await pool.query('SELECT id, email, name, avatar_url, preferred_languages, favorite_genres, preferred_runtime_min, preferred_runtime_max, exclude_watched_default FROM users WHERE id = $1', [userId])).rows[0];
+        // A demo row may already exist under a different UUID (older seed).
+        // Resolve by id first, then fall back to the unique e-mail.
+        user = (await pool.query('SELECT id, email, name, avatar_url, preferred_languages, favorite_genres, preferred_runtime_min, preferred_runtime_max, exclude_watched_default FROM users WHERE id = $1', [userId])).rows[0]
+          || (await pool.query('SELECT id, email, name, avatar_url, preferred_languages, favorite_genres, preferred_runtime_min, preferred_runtime_max, exclude_watched_default FROM users WHERE lower(email) = $1', ['demo@yourcinema.com'])).rows[0];
       } else {
         const demoUser = {
           id: 'a0000000-0000-0000-0000-000000000001',
