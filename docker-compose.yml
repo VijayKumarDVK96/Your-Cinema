@@ -28,7 +28,7 @@ services:
       dockerfile: Dockerfile
       target: production
       args:
-        VITE_API_URL: https://your-cinema-domain.com   # public URL, not a container name
+        VITE_API_URL: https://vijayott.duckdns.org
     image: your-cinema-frontend:latest
     restart: unless-stopped
     expose:
