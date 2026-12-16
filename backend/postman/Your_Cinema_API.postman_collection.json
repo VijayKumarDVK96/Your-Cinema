@@ -1,0 +1,2070 @@
+{
+  "info": {
+    "_postman_id": "c7a8e410-9b3f-4d2e-8a15-7e4b2c9f1001",
+    "name": "Your Cinema API",
+    "description": "Complete, hierarchically organized Postman collection (v2.1.0) for the Your Cinema backend API (`Express + TypeScript`).\n\n### Quick Start\n1. Start the backend server (`cd backend && npm run dev` on port `5000`).\n2. Run **1. Auth & Profile → 1.1 Login** — a built-in Test script automatically saves `data.accessToken` to the `accessToken` collection variable.\n3. All authenticated endpoints inherit `Bearer {{accessToken}}` from the collection.\n4. Note: Outside `NODE_ENV=production`, `authenticate` falls back to the seeded demo user (`demo@yourcinema.com`) when no token is provided.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userEmail",
+      "value": "demo@yourcinema.com",
+      "type": "string"
+    },
+    {
+      "key": "userPassword",
+      "value": "password123",
+      "type": "string"
+    },
+    {
+      "key": "userMovieId",
+      "value": "um-1",
+      "type": "string"
+    },
+    {
+      "key": "tmdbMovieId",
+      "value": "157336",
+      "type": "string"
+    },
+    {
+      "key": "tmdbTvId",
+      "value": "1396",
+      "type": "string"
+    },
+    {
+      "key": "tmdbPersonId",
+      "value": "525",
+      "type": "string"
+    },
+    {
+      "key": "watchlistId",
+      "value": "wl-1",
+      "type": "string"
+    },
+    {
+      "key": "genreId",
+      "value": "cg-1",
+      "type": "string"
+    },
+    {
+      "key": "tagId",
+      "value": "t1",
+      "type": "string"
+    },
+    {
+      "key": "sourceId",
+      "value": "src-1",
+      "type": "string"
+    },
+    {
+      "key": "driveFileId",
+      "value": "YOUR_GOOGLE_DRIVE_FILE_ID",
+      "type": "string"
+    },
+    {
+      "key": "driveStreamToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. System",
+      "description": "Service health and diagnostics.",
+      "item": [
+        {
+          "name": "0.1 Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Service is healthy', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql('healthy');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            },
+            "description": "Public health check endpoint returning service status and timestamp."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. Auth & Profile",
+      "description": "Authentication, session management, user profile preferences, and password management (`/api/auth`).",
+      "item": [
+        {
+          "name": "1.1 Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Response contains accessToken', function () {",
+                  "  pm.expect(json.success).to.eql(true);",
+                  "  pm.expect(json.data.accessToken).to.be.a('string');",
+                  "});",
+                  "if (json && json.data && json.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\",\n  \"rememberMe\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "Sign in with email & password. Sets an httpOnly `refresh_token` cookie and returns `accessToken` (15m TTL, or 30d when `rememberMe: true`). Automatically saves `accessToken` to collection variables."
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 Get Current User (Me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            },
+            "description": "Fetch the authenticated user's profile and taste/filter preferences."
+          },
+          "response": []
+        },
+        {
+          "name": "1.3 Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cinema Enthusiast\",\n  \"avatar_url\": \"https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200\",\n  \"preferred_languages\": [\"en\", \"ta\"],\n  \"favorite_genres\": [878, 53, 18],\n  \"preferred_runtime_min\": 90,\n  \"preferred_runtime_max\": 165,\n  \"exclude_watched_default\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "profile"]
+            },
+            "description": "Update user profile fields and recommendation defaults. All fields are optional."
+          },
+          "response": []
+        },
+        {
+          "name": "1.4 Change Password",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{userPassword}}\",\n  \"newPassword\": \"newPassword123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/change-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "change-password"]
+            },
+            "description": "Change the authenticated user's password (`newPassword` must be at least 6 characters)."
+          },
+          "response": []
+        },
+        {
+          "name": "1.5 Logout",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "logout"]
+            },
+            "description": "Clears the `refresh_token` cookie."
+          },
+          "response": []
+        },
+        {
+          "name": "1.6 Register (Disabled - Expect 403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Public registration returns 403', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newuser@example.com\",\n  \"password\": \"secret123\",\n  \"name\": \"New User\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            },
+            "description": "Hardcoded to return HTTP 403 (`Public registration is disabled.`). Included for completeness and negative testing."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. TMDB Discovery",
+      "description": "Authenticated TMDB proxy endpoints used when discovering and adding films/series (`/api/tmdb`).",
+      "item": [
+        {
+          "name": "2.1 Search Movies & TV",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tmdb/search?query=Interstellar&page=1&type=all",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tmdb", "search"],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "Interstellar",
+                  "description": "Required search query"
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number (default: 1)"
+                },
+                {
+                  "key": "type",
+                  "value": "all",
+                  "description": "all | movie | tv (default: all)"
+                }
+              ]
+            },
+            "description": "Search TMDB for movies and/or TV series."
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 Get Movie Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tmdb/movie/{{tmdbMovieId}}?media_type=movie",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tmdb", "movie", "{{tmdbMovieId}}"],
+              "query": [
+                {
+                  "key": "media_type",
+                  "value": "movie",
+                  "description": "movie | tv (also accepts mediaType or type)"
+                }
+              ]
+            },
+            "description": "Fetch full TMDB metadata for a movie (or TV show when `media_type=tv`)."
+          },
+          "response": []
+        },
+        {
+          "name": "2.3 Get TV Series Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tmdb/tv/{{tmdbTvId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tmdb", "tv", "{{tmdbTvId}}"]
+            },
+            "description": "Fetch full TMDB metadata and seasons for a TV series."
+          },
+          "response": []
+        },
+        {
+          "name": "2.4 Get Media Images",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tmdb/images/{{tmdbMovieId}}?media_type=movie",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tmdb", "images", "{{tmdbMovieId}}"],
+              "query": [
+                {
+                  "key": "media_type",
+                  "value": "movie",
+                  "description": "movie | tv (also accepts mediaType or type)"
+                }
+              ]
+            },
+            "description": "Fetch posters and backdrops from TMDB for a movie or TV series."
+          },
+          "response": []
+        },
+        {
+          "name": "2.5 Get Person Credits (by Query)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tmdb/person/credits?name=Christopher Nolan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tmdb", "person", "credits"],
+              "query": [
+                {
+                  "key": "id",
+                  "value": "{{tmdbPersonId}}",
+                  "description": "TMDB person ID (optional if name is provided)",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "Christopher Nolan",
+                  "description": "Person name (optional if id is provided)"
+                }
+              ]
+            },
+            "description": "Fetch TMDB credits for a cast/crew person by query `id` and/or `name`."
+          },
+          "response": []
+        },
+        {
+          "name": "2.6 Get Person Credits (by ID)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tmdb/person/{{tmdbPersonId}}/credits",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tmdb", "person", "{{tmdbPersonId}}", "credits"],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "Christopher Nolan",
+                  "description": "Optional fallback name",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Fetch TMDB credits for a person by path `:id`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Library (Movies & Series)",
+      "description": "Personal library CRUD, filtering, bulk actions, TMDB refresh, and stats (`/api/movies`).",
+      "item": [
+        {
+          "name": "3.1 Get Library Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/movies/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies", "stats"]
+            },
+            "description": "Returns counts for total, movies, series, unwatched, watching, watched, and favorites."
+          },
+          "response": []
+        },
+        {
+          "name": "3.2 List Library Movies & Series",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/movies?page=1&limit=50&sortBy=added_at&sortOrder=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "sortBy",
+                  "value": "added_at",
+                  "description": "added_at | release_date | rating | my_rating | tmdb_rating | runtime | title | vote_average | personal_rating"
+                },
+                {
+                  "key": "sortOrder",
+                  "value": "desc",
+                  "description": "asc | desc"
+                },
+                {
+                  "key": "status",
+                  "value": "unwatched",
+                  "description": "all | unwatched | watching | watched",
+                  "disabled": true
+                },
+                {
+                  "key": "mediaType",
+                  "value": "movie",
+                  "description": "all | movie | tv (or media_type)",
+                  "disabled": true
+                },
+                {
+                  "key": "genreId",
+                  "value": "{{genreId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "tagId",
+                  "value": "{{tagId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "ott",
+                  "value": "Netflix",
+                  "description": "OTT provider name (or ottProvider)",
+                  "disabled": true
+                },
+                {
+                  "key": "language",
+                  "value": "en",
+                  "disabled": true
+                },
+                {
+                  "key": "yearMin",
+                  "value": "2010",
+                  "disabled": true
+                },
+                {
+                  "key": "yearMax",
+                  "value": "2026",
+                  "disabled": true
+                },
+                {
+                  "key": "runtimeMin",
+                  "value": "60",
+                  "disabled": true
+                },
+                {
+                  "key": "runtimeMax",
+                  "value": "200",
+                  "disabled": true
+                },
+                {
+                  "key": "ratingMin",
+                  "value": "3.5",
+                  "disabled": true
+                },
+                {
+                  "key": "ratingMax",
+                  "value": "5.0",
+                  "disabled": true
+                },
+                {
+                  "key": "personalRating",
+                  "value": "rated",
+                  "description": "rated | unrated | numeric minimum (e.g. 4)",
+                  "disabled": true
+                },
+                {
+                  "key": "isFavorite",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "Interstellar",
+                  "disabled": true
+                },
+                {
+                  "key": "personId",
+                  "value": "{{tmdbPersonId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "personName",
+                  "value": "Christopher Nolan",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Paginated, filterable list of user's movies and series. Optional filters are pre-populated as disabled query parameters for easy toggling."
+          },
+          "response": []
+        },
+        {
+          "name": "3.3 Get Movie Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/movies/{{userMovieId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies", "{{userMovieId}}"]
+            },
+            "description": "Get full details (TMDB metadata + personal overrides, genre, tags, sources, watchlists) for a single library item."
+          },
+          "response": []
+        },
+        {
+          "name": "3.4 Add Movie / Series",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tmdb_id\": 603,\n  \"media_type\": \"movie\",\n  \"watch_status\": \"unwatched\",\n  \"personal_rating\": 4.5,\n  \"is_favorite\": false,\n  \"assigned_genre\": \"Science Fiction\",\n  \"watchlist_ids\": [\"{{watchlistId}}\"],\n  \"ott_provider\": \"Netflix\",\n  \"ott_url\": \"https://www.netflix.com/title/20557937\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/movies",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies"]
+            },
+            "description": "Add a movie or TV series from TMDB (`tmdb_id` required). Optional fields: `media_type` (`movie` | `tv`), `watch_status`, `personal_rating` (0.5–5.0), `is_favorite`, `assigned_genre`, `watchlist_id` / `watchlist_ids`, `ott_provider`, `ott_url`."
+          },
+          "response": []
+        },
+        {
+          "name": "3.5 Update Movie / Series",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"watch_status\": \"watched\",\n  \"personal_rating\": 5.0,\n  \"is_favorite\": true,\n  \"personal_notes\": \"Updated via Postman\",\n  \"custom_title\": null,\n  \"custom_overview\": null,\n  \"custom_poster_url\": null,\n  \"custom_backdrop_url\": null,\n  \"custom_runtime\": null,\n  \"custom_director\": null,\n  \"playback_position_sec\": 0,\n  \"current_season\": 1,\n  \"current_episode\": 1,\n  \"original_language\": \"en\",\n  \"trailer_url\": \"https://www.youtube.com/watch?v=zSWdZVtXT7E\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/movies/{{userMovieId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies", "{{userMovieId}}"]
+            },
+            "description": "Update personal status, rating (`0.5`–`5.0`), notes, TV progress, or custom metadata overrides. All fields are optional."
+          },
+          "response": []
+        },
+        {
+          "name": "3.6 Delete Movie / Series",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/movies/{{userMovieId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies", "{{userMovieId}}"]
+            },
+            "description": "Remove a movie or series from the authenticated user's library."
+          },
+          "response": []
+        },
+        {
+          "name": "3.7 Bulk Actions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"movieIds\": [\"{{userMovieId}}\"],\n  \"action\": \"mark_watched\",\n  \"tagId\": \"{{tagId}}\",\n  \"tagIds\": [\"{{tagId}}\"],\n  \"genreId\": \"{{genreId}}\",\n  \"genreIds\": [\"{{genreId}}\"],\n  \"watchlistId\": \"{{watchlistId}}\",\n  \"mode\": \"add\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/movies/bulk",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies", "bulk"]
+            },
+            "description": "Perform a bulk action on multiple `movieIds`.\n\nSupported `action` values:\n- `mark_watched` | `mark_unwatched`\n- `favorite` | `unfavorite`\n- `delete`\n- `add_tag` | `remove_tag` (pass `tagId`)\n- `add_genre` | `remove_genre` (pass `genreId`)\n- `add_to_watchlist` (pass `watchlistId` or `newWatchlistName`)\n- `edit_tags_genres` (pass `tagIds` / `genreIds` and `mode`: `'add'` | `'remove'`)"
+          },
+          "response": []
+        },
+        {
+          "name": "3.8 TMDB Sync",
+          "description": "Compare and refresh library metadata against live TMDB data.",
+          "item": [
+            {
+              "name": "3.8.1 Get TMDB Diff",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/movies/{{userMovieId}}/tmdb-diff",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "movies", "{{userMovieId}}", "tmdb-diff"]
+                },
+                "description": "Inspect differences between stored canonical metadata and current TMDB data."
+              },
+              "response": []
+            },
+            {
+              "name": "3.8.2 Apply TMDB Refresh",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"selectedFields\": [\"overview\", \"poster_path\", \"vote_average\"],\n  \"fullOverwrite\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/movies/{{userMovieId}}/tmdb-refresh",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "movies", "{{userMovieId}}", "tmdb-refresh"]
+                },
+                "description": "Apply selected TMDB metadata fields or perform a `fullOverwrite`."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "3.9 Clear All Library Movies (Destructive)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/movies/clear/all",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movies", "clear", "all"]
+            },
+            "description": "WARNING: Permanently removes ALL movies/series from the authenticated user's library."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Watchlists",
+      "description": "Nested watchlists CRUD and movie membership (`/api/watchlists`).",
+      "item": [
+        {
+          "name": "4.1 List Watchlists",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlists?page=1&limit=50&parentId=root",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "watchlists"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "parentId",
+                  "value": "root",
+                  "description": "root | all | <parent-uuid> (also accepts parent_id)"
+                }
+              ]
+            },
+            "description": "List watchlists with pagination and optional `parentId` hierarchy filter (`root`, `all`, or parent watchlist UUID)."
+          },
+          "response": []
+        },
+        {
+          "name": "4.2 Get Watchlist Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlists/{{watchlistId}}?page=1&limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "watchlists", "{{watchlistId}}"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "status",
+                  "value": "unwatched",
+                  "disabled": true
+                },
+                {
+                  "key": "mediaType",
+                  "value": "movie",
+                  "description": "all | movie | tv",
+                  "disabled": true
+                },
+                {
+                  "key": "genreId",
+                  "value": "{{genreId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "tagId",
+                  "value": "{{tagId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "ott",
+                  "value": "Netflix",
+                  "disabled": true
+                },
+                {
+                  "key": "language",
+                  "value": "en",
+                  "disabled": true
+                },
+                {
+                  "key": "ratingMin",
+                  "value": "3.5",
+                  "disabled": true
+                },
+                {
+                  "key": "ratingMax",
+                  "value": "5.0",
+                  "disabled": true
+                },
+                {
+                  "key": "yearMin",
+                  "value": "2010",
+                  "disabled": true
+                },
+                {
+                  "key": "yearMax",
+                  "value": "2026",
+                  "disabled": true
+                },
+                {
+                  "key": "isFavorite",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "Inception",
+                  "disabled": true
+                },
+                {
+                  "key": "sortBy",
+                  "value": "added_at",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Fetch watchlist metadata, subfolders, and filtered paginated movies."
+          },
+          "response": []
+        },
+        {
+          "name": "4.3 Create Watchlist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mind-Bending Sci-Fi\",\n  \"description\": \"Films that reward repeat viewings.\",\n  \"cover_image_url\": \"\",\n  \"parent_id\": null,\n  \"is_smart\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlists",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "watchlists"]
+            },
+            "description": "Create a new watchlist (optionally nested via `parent_id` UUID)."
+          },
+          "response": []
+        },
+        {
+          "name": "4.4 Update Watchlist",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Christopher Nolan Masterpieces\",\n  \"description\": \"Hand-picked films directed by Christopher Nolan.\",\n  \"display_order\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlists/{{watchlistId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "watchlists", "{{watchlistId}}"]
+            },
+            "description": "Update watchlist name, description, cover image, parent_id, or display_order."
+          },
+          "response": []
+        },
+        {
+          "name": "4.5 Delete Watchlist",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlists/{{watchlistId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "watchlists", "{{watchlistId}}"]
+            },
+            "description": "Delete a watchlist by ID."
+          },
+          "response": []
+        },
+        {
+          "name": "4.6 Watchlist Movies",
+          "description": "Add, remove, move, or copy movies between watchlists.",
+          "item": [
+            {
+              "name": "4.6.1 Add Movie to Watchlist",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userMovieId\": \"{{userMovieId}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/watchlists/{{watchlistId}}/movies",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "watchlists", "{{watchlistId}}", "movies"]
+                },
+                "description": "Attach a library movie (`userMovieId`) to a watchlist."
+              },
+              "response": []
+            },
+            {
+              "name": "4.6.2 Remove Movie from Watchlist",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/watchlists/{{watchlistId}}/movies/{{userMovieId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "watchlists", "{{watchlistId}}", "movies", "{{userMovieId}}"]
+                },
+                "description": "Remove a movie from the specified watchlist."
+              },
+              "response": []
+            },
+            {
+              "name": "4.6.3 Bulk Move / Copy Movies",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userMovieIds\": [\"00000000-0000-0000-0000-000000000001\"],\n  \"targetWatchlistId\": \"{{watchlistId}}\",\n  \"action\": \"move\",\n  \"sourceWatchlistId\": \"wl-2\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/watchlists/bulk-move",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "watchlists", "bulk-move"]
+                },
+                "description": "Move or copy UUID-identified `userMovieIds` to `targetWatchlistId` (or `null` to unassign)."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "4.7 Clear All Watchlists (Destructive)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/watchlists/clear/all",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "watchlists", "clear", "all"]
+            },
+            "description": "WARNING: Deletes all watchlists for the authenticated user."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Genres",
+      "description": "Predefined & custom genres management and movie attachment (`/api/genres`).",
+      "item": [
+        {
+          "name": "5.1 List Genres",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/genres",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres"]
+            },
+            "description": "List all predefined TMDB genres and user custom genres with counts."
+          },
+          "response": []
+        },
+        {
+          "name": "5.2 Create Custom Genre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Time Loop\",\n  \"color\": \"#06B6D4\",\n  \"description\": \"Films centered on repeating timelines\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/genres",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres"]
+            },
+            "description": "Create a custom genre."
+          },
+          "response": []
+        },
+        {
+          "name": "5.3 Update Custom Genre",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cyberpunk Noir\",\n  \"color\": \"#06B6D4\",\n  \"description\": \"High-tech dystopian and neon futures\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/genres/{{genreId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres", "{{genreId}}"]
+            },
+            "description": "Update an existing custom genre."
+          },
+          "response": []
+        },
+        {
+          "name": "5.4 Delete Custom Genre",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/genres/{{genreId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres", "{{genreId}}"]
+            },
+            "description": "Delete a custom genre by ID."
+          },
+          "response": []
+        },
+        {
+          "name": "5.5 Attach Genre to Movie",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userMovieId\": \"{{userMovieId}}\",\n  \"genreId\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/genres/attach",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres", "attach"]
+            },
+            "description": "Assign a custom or predefined genre to a library movie."
+          },
+          "response": []
+        },
+        {
+          "name": "5.6 Detach Genre from Movie",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userMovieId\": \"{{userMovieId}}\",\n  \"genreId\": \"{{genreId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/genres/detach",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres", "detach"]
+            },
+            "description": "Detach or exclude a genre from a library movie."
+          },
+          "response": []
+        },
+        {
+          "name": "5.7 Clear All Custom Genres (Destructive)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/genres/clear/all",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "genres", "clear", "all"]
+            },
+            "description": "WARNING: Deletes all custom genres for the authenticated user."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Tags",
+      "description": "Personal mood/style tags and movie attachment (`/api/tags`).",
+      "item": [
+        {
+          "name": "6.1 List Tags",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tags",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tags"]
+            },
+            "description": "List all tags for the authenticated user."
+          },
+          "response": []
+        },
+        {
+          "name": "6.2 Create Tag",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Atmospheric\",\n  \"color\": \"#8B5CF6\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tags",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tags"]
+            },
+            "description": "Create a new tag (`name` required, `color` optional hex)."
+          },
+          "response": []
+        },
+        {
+          "name": "6.3 Delete Tag",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/tags/{{tagId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tags", "{{tagId}}"]
+            },
+            "description": "Delete a tag by ID."
+          },
+          "response": []
+        },
+        {
+          "name": "6.4 Attach Tag to Movie",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userMovieId\": \"{{userMovieId}}\",\n  \"tagId\": \"{{tagId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tags/attach",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tags", "attach"]
+            },
+            "description": "Attach a tag to a library movie."
+          },
+          "response": []
+        },
+        {
+          "name": "6.5 Detach Tag from Movie",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userMovieId\": \"{{userMovieId}}\",\n  \"tagId\": \"{{tagId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tags/detach",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tags", "detach"]
+            },
+            "description": "Detach a tag from a library movie."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Import Center",
+      "description": "Two-step bulk title matching against TMDB and batch committing to library (`/api/import`).",
+      "item": [
+        {
+          "name": "7.1 Match Titles",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titles\": [\n    \"The Matrix (1999) | watched | 5 | fav | genre:Sci-Fi | watchlist:Classics\",\n    \"Blade Runner 2049 (2017) | unwatched | Netflix\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/import/match",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "import", "match"]
+            },
+            "description": "Match raw title strings (optionally pipe-delimited with year, status, rating, fav, genre, watchlist, OTT URL/provider) to TMDB candidates."
+          },
+          "response": []
+        },
+        {
+          "name": "7.2 Commit Import Batch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"movies\": [\n    {\n      \"tmdb_id\": 603,\n      \"watch_status\": \"watched\",\n      \"personal_rating\": 5,\n      \"is_favorite\": true\n    },\n    {\n      \"tmdb_id\": 335984,\n      \"watch_status\": \"unwatched\"\n    }\n  ],\n  \"watchlistId\": \"{{watchlistId}}\",\n  \"customGenreIds\": [\"{{genreId}}\"],\n  \"watchStatus\": \"unwatched\",\n  \"isFavorite\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/import/commit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "import", "commit"]
+            },
+            "description": "Commit matched TMDB items into the user's library. Accepts `movies`, `items`, or `selectedTmdbIds`. Note: `personal_rating` on `/movies` is `0.5`–`5.0`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Sources & Playback",
+      "description": "Playback sources (Google Drive, YouTube, OTT, Custom URL), playback progress, Bulk OTT updates, Google Drive OAuth, and byte-range streaming (`/api/sources`).",
+      "item": [
+        {
+          "name": "8.1 Movie Sources & Progress",
+          "description": "Per-movie source management and playback resume progress.",
+          "item": [
+            {
+              "name": "8.1.1 List Movie Sources",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/movie/{{userMovieId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "movie", "{{userMovieId}}"]
+                },
+                "description": "List all saved playback sources for a library movie."
+              },
+              "response": []
+            },
+            {
+              "name": "8.1.2 Add Movie Source",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userMovieId\": \"{{userMovieId}}\",\n  \"sourceType\": \"ott\",\n  \"providerName\": \"Netflix\",\n  \"providerIcon\": \"netflix\",\n  \"externalUrl\": \"https://www.netflix.com/title/70305903\",\n  \"quality\": \"4K HDR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources"]
+                },
+                "description": "Attach a playback source (`sourceType`: `google_drive` | `youtube` | `ott` | `custom_url`). For Google Drive, you may also pass `externalFileId` and `fileName`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.1.3 Detect Movie Sources",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/detect/{{userMovieId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "detect", "{{userMovieId}}"]
+                },
+                "description": "Fetch/detect sources associated with `userMovieId`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.1.4 Delete Movie Source",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/{{sourceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "{{sourceId}}"]
+                },
+                "description": "Delete a playback source by `sourceId`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.1.5 Get Playback Progress",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/movie/{{userMovieId}}/progress",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "movie", "{{userMovieId}}", "progress"]
+                },
+                "description": "Fetch saved playback position and completion status for a movie."
+              },
+              "response": []
+            },
+            {
+              "name": "8.1.6 Update Playback Progress",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"positionSec\": 4320,\n  \"completed\": false,\n  \"sourceId\": \"{{sourceId}}\",\n  \"sourceType\": \"youtube\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/movie/{{userMovieId}}/progress",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "movie", "{{userMovieId}}", "progress"]
+                },
+                "description": "Update playback resume position in seconds. Marks `watch_status` as `watched` when `completed: true` or `watching` otherwise."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "8.2 Bulk OTT Sources",
+          "description": "Preview and apply bulk OTT streaming links across library titles.",
+          "item": [
+            {
+              "name": "8.2.1 Bulk OTT Preview",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"entries\": [\n    {\n      \"title\": \"Interstellar\",\n      \"providerName\": \"Prime Video\",\n      \"directUrl\": \"https://www.primevideo.com/detail/interstellar\"\n    },\n    {\n      \"title\": \"Dune\",\n      \"providerName\": \"JioHotstar\",\n      \"directUrl\": \"https://www.hotstar.com/in/movies/dune\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/bulk-ott-preview",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "bulk-ott-preview"]
+                },
+                "description": "Match a list of `{ title, providerName, directUrl }` entries against movies in the user's library before applying."
+              },
+              "response": []
+            },
+            {
+              "name": "8.2.2 Bulk OTT Apply",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"updates\": [\n    {\n      \"userMovieId\": \"{{userMovieId}}\",\n      \"providerName\": \"Prime Video\",\n      \"directUrl\": \"https://www.primevideo.com/detail/interstellar\",\n      \"replaceExisting\": true\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/bulk-ott-apply",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "bulk-ott-apply"]
+                },
+                "description": "Persist confirmed OTT source updates to the user's library movies."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "8.3 Google Drive OAuth",
+          "description": "Connect, inspect, and disconnect the user's Google Drive account.",
+          "item": [
+            {
+              "name": "8.3.1 Get Google Drive Auth URL",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/google-drive/auth-url",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "google-drive", "auth-url"]
+                },
+                "description": "Generate Google OAuth2 authorization URL and return configured redirect URI."
+              },
+              "response": []
+            },
+            {
+              "name": "8.3.2 Get Google Drive Account Status",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/google-drive/account",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "google-drive", "account"]
+                },
+                "description": "Check whether Google Drive is connected and which auth mode (user OAuth / server OAuth / API key / legacy) is available."
+              },
+              "response": []
+            },
+            {
+              "name": "8.3.3 Disconnect Google Drive",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/google-drive/account",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "google-drive", "account"]
+                },
+                "description": "Remove stored Google Drive OAuth tokens for the authenticated user."
+              },
+              "response": []
+            },
+            {
+              "name": "8.3.4 Google Drive OAuth Callback",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/google-drive/callback?code=OAUTH_CODE&state=SIGNED_STATE_JWT",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "google-drive", "callback"],
+                  "query": [
+                    {
+                      "key": "code",
+                      "value": "OAUTH_CODE"
+                    },
+                    {
+                      "key": "state",
+                      "value": "SIGNED_STATE_JWT"
+                    },
+                    {
+                      "key": "error",
+                      "value": "access_denied",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Public OAuth2 redirect callback invoked by Google after user consent. Redirects back to `CLIENT_URL/settings`."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "8.4 Google Drive Streaming",
+          "description": "File-scoped stream tokens, file/track probing, WebVTT subtitles, and byte-range streaming.",
+          "item": [
+            {
+              "name": "8.4.1 Get Drive Stream Token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status code is 200', function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "const json = pm.response.json();",
+                      "if (json && json.data && json.data.token) {",
+                      "  pm.collectionVariables.set('driveStreamToken', json.data.token);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/stream-token",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "stream-token"]
+                },
+                "description": "Authenticated. Issues a file-scoped signed stream token (`?st=`, 12h TTL) and automatically saves it to `driveStreamToken`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.4.2 Get Drive File Info",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/info?st={{driveStreamToken}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "info"],
+                  "query": [
+                    {
+                      "key": "st",
+                      "value": "{{driveStreamToken}}",
+                      "description": "Signed stream token from 8.4.1"
+                    }
+                  ]
+                },
+                "description": "Returns Drive file name, total size, content type, MKV flag, and active auth mode."
+              },
+              "response": []
+            },
+            {
+              "name": "8.4.3 Get Drive Media Info (Tracks)",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/media-info?st={{driveStreamToken}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "media-info"],
+                  "query": [
+                    {
+                      "key": "st",
+                      "value": "{{driveStreamToken}}"
+                    }
+                  ]
+                },
+                "description": "Runs `ffprobe` via the local `/raw` proxy to return audio tracks, subtitle tracks, and video dimensions (requires `ffprobe` on PATH)."
+              },
+              "response": []
+            },
+            {
+              "name": "8.4.4 Get Drive Subtitle Track (VTT)",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/subtitles/0?st={{driveStreamToken}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "subtitles", "0"],
+                  "query": [
+                    {
+                      "key": "st",
+                      "value": "{{driveStreamToken}}"
+                    }
+                  ]
+                },
+                "description": "Extracts (or serves from disk/memory cache) the specified subtitle track index as `text/vtt`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.4.5 Stream Drive Video (GET)",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Range",
+                    "value": "bytes=0-1048575"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/stream?st={{driveStreamToken}}&quality=auto&chunk=50mb",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "stream"],
+                  "query": [
+                    {
+                      "key": "st",
+                      "value": "{{driveStreamToken}}"
+                    },
+                    {
+                      "key": "quality",
+                      "value": "auto",
+                      "description": "auto | 360p | 480p | 720p | 1080p"
+                    },
+                    {
+                      "key": "chunk",
+                      "value": "50mb",
+                      "description": "50mb | 10mb"
+                    },
+                    {
+                      "key": "audioTrack",
+                      "value": "0",
+                      "description": "Audio track index (0-based)",
+                      "disabled": true
+                    },
+                    {
+                      "key": "t",
+                      "value": "0",
+                      "description": "Seek offset in seconds (transcoded streams)",
+                      "disabled": true
+                    },
+                    {
+                      "key": "audioOffset",
+                      "value": "0",
+                      "description": "Audio sync offset in seconds (e.g. 0.5 or -0.5)",
+                      "disabled": true
+                    },
+                    {
+                      "key": "redirect",
+                      "value": "false",
+                      "description": "true to 302 redirect (public legacy files only)",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Byte-range proxy (50MB/10MB capped) for MP4 or FFmpeg fragmented-MP4 remux/transcode stream for MKV, alternate audio tracks, or downscaled resolutions."
+              },
+              "response": []
+            },
+            {
+              "name": "8.4.6 Probe Drive Stream (HEAD)",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "HEAD",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/stream?st={{driveStreamToken}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "stream"],
+                  "query": [
+                    {
+                      "key": "st",
+                      "value": "{{driveStreamToken}}"
+                    }
+                  ]
+                },
+                "description": "HEAD probe returning `Accept-Ranges: bytes`, `Content-Type: video/mp4`, and `Content-Length`."
+              },
+              "response": []
+            },
+            {
+              "name": "8.4.7 Stream Drive Raw (FFmpeg Proxy)",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Range",
+                    "value": "bytes=0-1048575"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/sources/drive/{{driveFileId}}/raw?st={{driveStreamToken}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "sources", "drive", "{{driveFileId}}", "raw"],
+                  "query": [
+                    {
+                      "key": "st",
+                      "value": "{{driveStreamToken}}"
+                    }
+                  ]
+                },
+                "description": "Uncapped continuous range proxy used internally by `ffmpeg`/`ffprobe` so every upstream Google Drive request carries a `Range` header."
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Taste & Recommendations",
+      "description": "Deterministic taste profile analytics and personal unwatched library recommendations (`/api/taste`, `/api/recommendations`).",
+      "item": [
+        {
+          "name": "9.1 Get Taste Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/taste",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "taste"]
+            },
+            "description": "Compute genre/director/language/runtime/tag affinities and rating distribution from the user's library."
+          },
+          "response": []
+        },
+        {
+          "name": "9.2 Get Recommendations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/recommendations",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "recommendations"]
+            },
+            "description": "Deterministic scored recommendations strictly from the user's own unwatched library."
+          },
+          "response": []
+        },
+        {
+          "name": "9.3 Pick Something For Me",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/recommendations/pick",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "recommendations", "pick"]
+            },
+            "description": "Pick a single top/randomized recommendation from the user's unwatched library."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10. AI Assistant",
+      "description": "AI provider settings, connection test, taste summary, recommendation explanation, and natural-language library Q&A (`/api/ai`).",
+      "item": [
+        {
+          "name": "10.1 Get AI Settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "settings"]
+            },
+            "description": "Fetch the user's configured AI provider (`gemini` | `openrouter`), model name, and enabled flag."
+          },
+          "response": []
+        },
+        {
+          "name": "10.2 Update AI Settings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"gemini\",\n  \"model_name\": \"gemini-1.5-flash\",\n  \"is_enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "settings"]
+            },
+            "description": "Update AI provider settings (`provider`: `gemini` | `openrouter`, optional `model_name`, `base_url`, `api_key`, `is_enabled`)."
+          },
+          "response": []
+        },
+        {
+          "name": "10.3 Test AI Connection",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/test",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "test"]
+            },
+            "description": "Verify connectivity with the user's configured AI provider."
+          },
+          "response": []
+        },
+        {
+          "name": "10.4 Generate Taste Summary",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/taste-summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "taste-summary"]
+            },
+            "description": "Generate a natural-language summary of the user's cinema taste profile."
+          },
+          "response": []
+        },
+        {
+          "name": "10.5 Explain Recommendation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/explain/{{userMovieId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "explain", "{{userMovieId}}"]
+            },
+            "description": "Generate an AI explanation for why `userMovieId` fits the user's taste."
+          },
+          "response": []
+        },
+        {
+          "name": "10.6 Ask Library Question",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"Pick an intense sci-fi movie under 2 hours from my unwatched list\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ai/ask",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ai", "ask"]
+            },
+            "description": "Ask a natural-language question grounded strictly in the user's personal movie library."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
