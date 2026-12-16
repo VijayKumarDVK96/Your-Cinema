@@ -21,6 +21,7 @@ pipeline {
         IMAGE_TAG            = "${env.BUILD_NUMBER}"
         PG_NETWORK           = "pg-net"
         PROXY_NETWORK        = "proxy-net"
+        APP_NETWORK          = "your-cinema-net"
         COMPOSE_VERSION      = "v2.24.1"
         DOCKER_BUILDKIT      = "1"
     }
@@ -68,7 +69,7 @@ pipeline {
             steps {
                 script {
                     sh """
-                        for net in ${PG_NETWORK} ${PROXY_NETWORK}; do
+                        for net in ${PG_NETWORK} ${PROXY_NETWORK} ${APP_NETWORK}; do
                             if ! docker network inspect "\$net" >/dev/null 2>&1; then
                                 echo "Network \$net not found - creating it..."
                                 docker network create --driver bridge "\$net"

@@ -48,7 +48,7 @@ services:
 
 networks:
   your-cinema-net:
-    name: your-cinema-net
+    external: true
   pg-net:
     external: true
   proxy-net:
