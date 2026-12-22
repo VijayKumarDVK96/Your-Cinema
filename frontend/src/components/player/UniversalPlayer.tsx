@@ -2389,7 +2389,7 @@ export const UniversalPlayer: React.FC = () => {
               <Stack spacing={0.8} sx={{ fontSize: '0.78rem', color: '#E2E8F0', fontFamily: 'monospace' }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" sx={{ color: '#94A3B8' }}>Player Engine:</Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#F8FAFC' }}>{playerThemeMode.toUpperCase()} Vidstack v1.15</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#F8FAFC' }}>Video Player (Vidstack v1.15)</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                   <Typography variant="caption" sx={{ color: '#94A3B8' }}>Source Type:</Typography>
