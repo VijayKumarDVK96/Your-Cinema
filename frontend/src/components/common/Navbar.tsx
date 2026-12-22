@@ -177,64 +177,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               </Typography>
             </Box>
           </Box>
-
-          {/* Desktop Topbar Navigation Links */}
-          <Box
-            component="nav"
-            aria-label="Main navigation"
-            sx={{
-              display: { xs: 'none', md: 'flex' },
-              alignItems: 'center',
-              gap: { md: 0.25, lg: 0.5 },
-              ml: { md: 0.5, lg: 1 },
-            }}
-          >
-            {navItems.map((item) => {
-              const active = isLinkActive(item.path);
-              return (
-                <Button
-                  key={item.path}
-                  onClick={() => navigate(item.path)}
-                  aria-current={active ? 'page' : undefined}
-                  startIcon={item.icon}
-                  sx={{
-                    fontFamily: '"Outfit", sans-serif',
-                    fontWeight: active ? 700 : 500,
-                    fontSize: { md: '0.76rem', lg: '0.82rem', xl: '0.88rem' },
-                    color: active ? '#E5A93C' : '#94A3B8',
-                    backgroundColor: active ? 'rgba(229, 169, 60, 0.12)' : 'transparent',
-                    border: active ? '1px solid rgba(229, 169, 60, 0.3)' : '1px solid transparent',
-                    borderRadius: 2,
-                    px: { md: 0.9, lg: 1.2, xl: 1.6 },
-                    py: 0.65,
-                    minWidth: 'auto',
-                    whiteSpace: 'nowrap',
-                    textTransform: 'none',
-                    letterSpacing: '0.01em',
-                    transition: 'all 0.2s ease',
-                    boxShadow: active ? '0 0 14px rgba(229, 169, 60, 0.15)' : 'none',
-                    '&:hover': {
-                      color: '#F8FAFC',
-                      backgroundColor: active ? 'rgba(229, 169, 60, 0.18)' : 'rgba(255, 255, 255, 0.06)',
-                      borderColor: active ? 'rgba(229, 169, 60, 0.5)' : 'rgba(255, 255, 255, 0.12)',
-                    },
-                    '& .MuiButton-startIcon': {
-                      color: active ? '#E5A93C' : '#64748B',
-                      mr: { md: 0.45, lg: 0.65 },
-                    },
-                  }}
-                >
-                  {item.label}
-                </Button>
-              );
-            })}
-          </Box>
         </Box>
 
         {/* Center/Right Section: Search + Actions */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.25 }, flexGrow: 1, justifyContent: 'flex-end', minWidth: 0 }}>
           {/* IMDb-Style Global Header Search */}
-          <Box sx={{ flexGrow: 1, display: 'flex', justifyContent: 'flex-end', minWidth: 0, maxWidth: { xs: '100%', md: 280, lg: 360, xl: 440 } }}>
+          <Box sx={{ flexGrow: 1, display: 'flex', justifyContent: 'flex-end', minWidth: 0, maxWidth: { xs: '100%', md: 480, lg: 560 } }}>
             <ImdbHeaderSearch onOpenAddModalWithQuery={onOpenAddMovie} />
           </Box>
 
@@ -362,19 +310,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             <MenuItem
               onClick={() => {
                 handleCloseMenu();
-                navigate('/import');
-              }}
-              sx={{ py: 1.2, px: 2, borderRadius: 1.5, '&:hover': { backgroundColor: 'rgba(255,255,255,0.06)' } }}
-            >
-              <ListItemIcon>
-                <CloudUploadIcon fontSize="small" sx={{ color: '#38BDF8' }} />
-              </ListItemIcon>
-              <ListItemText primary="Import Center" primaryTypographyProps={{ fontSize: '0.88rem', fontWeight: 600, color: '#F8FAFC' }} />
-            </MenuItem>
-
-            <MenuItem
-              onClick={() => {
-                handleCloseMenu();
                 navigate('/settings');
               }}
               sx={{ py: 1.2, px: 2, borderRadius: 1.5, '&:hover': { backgroundColor: 'rgba(255,255,255,0.06)' } }}
@@ -399,6 +334,67 @@ export const Navbar: React.FC<NavbarProps> = ({
           </Menu>
         </Box>
       </Toolbar>
+
+      {/* Secondary Desktop Navigation Row (prevents overlap with search bar at all widths) */}
+      <Box
+        component="nav"
+        aria-label="Main navigation"
+        sx={{
+          display: { xs: 'none', md: 'flex' },
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 1,
+          px: { md: 2, lg: 3 },
+          py: 0.65,
+          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          borderBottom: '1px solid rgba(229, 169, 60, 0.14)',
+          backgroundColor: '#0E1525',
+          overflowX: 'auto',
+          scrollbarWidth: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
+      >
+        {navItems.map((item) => {
+          const active = isLinkActive(item.path);
+          return (
+            <Button
+              key={item.path}
+              onClick={() => navigate(item.path)}
+              aria-current={active ? 'page' : undefined}
+              startIcon={item.icon}
+              sx={{
+                fontFamily: '"Outfit", sans-serif',
+                fontWeight: active ? 700 : 500,
+                fontSize: '0.84rem',
+                color: active ? '#E5A93C' : '#94A3B8',
+                backgroundColor: active ? 'rgba(229, 169, 60, 0.12)' : 'transparent',
+                border: active ? '1px solid rgba(229, 169, 60, 0.3)' : '1px solid transparent',
+                borderRadius: 2,
+                px: 1.5,
+                py: 0.55,
+                minWidth: 'auto',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+                textTransform: 'none',
+                letterSpacing: '0.01em',
+                transition: 'all 0.2s ease',
+                boxShadow: active ? '0 0 12px rgba(229, 169, 60, 0.15)' : 'none',
+                '&:hover': {
+                  color: '#F8FAFC',
+                  backgroundColor: active ? 'rgba(229, 169, 60, 0.18)' : 'rgba(255, 255, 255, 0.06)',
+                  borderColor: active ? 'rgba(229, 169, 60, 0.5)' : 'rgba(255, 255, 255, 0.12)',
+                },
+                '& .MuiButton-startIcon': {
+                  color: active ? '#E5A93C' : '#64748B',
+                  mr: 0.65,
+                },
+              }}
+            >
+              {item.label}
+            </Button>
+          );
+        })}
+      </Box>
 
       {/* Responsive Slide-out Navigation Drawer for Tablet & Mobile */}
       <Drawer

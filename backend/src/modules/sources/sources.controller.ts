@@ -389,7 +389,7 @@ async function proxyDriveBytes(
   const chunkMode = String(req.query.chunk || req.headers['x-buffer-chunk'] || '').toLowerCase();
   const quality = String(req.query.quality || req.query.res || 'auto').toLowerCase();
   const isLowBandwidth = chunkMode === '10mb' || quality === '360p' || quality === '480p';
-  const chunkSize = isLowBandwidth ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
+  const chunkSize = isLowBandwidth ? 4 * 1024 * 1024 : 16 * 1024 * 1024;
 
   const rangeHeader = req.headers.range;
   let start = 0;

@@ -240,15 +240,8 @@ export const UniversalPlayer: React.FC = () => {
   const [isAudioSwitching, setIsAudioSwitching] = useState<boolean>(false);
   const [isTranscodedStream, setIsTranscodedStream] = useState<boolean>(false);
 
-  // Player Theme mode: 'jellyfin' (cyan/purple glow) | 'plex' (amber/gold glow)
-  const [playerThemeMode, setPlayerThemeMode] = useState<PlayerThemeMode>(() => {
-    try {
-      const saved = localStorage.getItem('yourcinema_player_theme');
-      return saved === 'plex' ? 'plex' : 'jellyfin';
-    } catch {
-      return 'jellyfin';
-    }
-  });
+  // Player Theme mode: locked to cyan/purple default
+  const [playerThemeMode] = useState<PlayerThemeMode>('jellyfin');
 
   // OSD overlay stats for nerds / shortcuts
   const [showStatsForNerds, setShowStatsForNerds] = useState<boolean>(false);
@@ -1075,12 +1068,8 @@ export const UniversalPlayer: React.FC = () => {
   // Compute active subtitle cue for the current playback second with sync delay compensation
   const activeSubtitleCue = useMemo(() => {
     if (selectedSubtitleId === 'off' || parsedSubtitleCues.length === 0) return null;
-    const time = currentPlaybackSec + subtitleDelaySec;
-    return (
-      parsedSubtitleCues.find((c) => time >= c.start && time <= c.end) ||
-      parsedSubtitleCues.find((c) => time >= c.start - 0.25 && time <= c.end + 0.25) ||
-      null
-    );
+    const time = currentPlaybackSec - subtitleDelaySec;
+    return parsedSubtitleCues.find((c) => time >= c.start && time <= c.end) || null;
   }, [selectedSubtitleId, parsedSubtitleCues, currentPlaybackSec, subtitleDelaySec]);
 
   useEffect(() => {
@@ -1153,15 +1142,31 @@ export const UniversalPlayer: React.FC = () => {
     commitSeek(getCurrentAbsoluteSec() + delta, wasPlaying);
   }, [isYouTube, runtimeSec, commitSeek, getCurrentAbsoluteSec, getNativeVideo]);
 
-  // Fullscreen toggle handler
+  // Fullscreen toggle handler with mobile auto-landscape lock
   const handleToggleFullscreen = () => {
     const elem = containerRef.current;
     if (!elem) return;
 
     if (!document.fullscreenElement) {
-      elem.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+      elem
+        .requestFullscreen()
+        .then(() => {
+          setIsFullscreen(true);
+          try {
+            (screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {});
+          } catch {}
+        })
+        .catch(() => {});
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      document
+        .exitFullscreen()
+        .then(() => {
+          setIsFullscreen(false);
+          try {
+            (screen.orientation as any)?.unlock?.();
+          } catch {}
+        })
+        .catch(() => {});
     }
   };
 
@@ -1647,7 +1652,7 @@ export const UniversalPlayer: React.FC = () => {
     if (!driveFileId) return '';
     const params = new URLSearchParams();
     params.set('chunk', bufferChunkMode);
-    if (hasMultipleAudio || selectedAudioIndex > 0) {
+    if (selectedAudioIndex > 0) {
       params.set('audioIndex', String(selectedAudioIndex));
     }
     // Only transcoded streams receive 't'; FFmpeg restarts at this timestamp.
@@ -1743,7 +1748,7 @@ export const UniversalPlayer: React.FC = () => {
           {/* Player Theme Indicator Badge */}
           <Chip
             avatar={<TvIcon sx={{ color: `${themeStyles.accentColor} !important`, fontSize: '14px !important' }} />}
-            label={playerThemeMode === 'jellyfin' ? 'Jellyfin Web Player' : (playerThemeMode === 'plex' ? 'Plex Cinema Player' : 'Ultra HD Player')}
+            label={playerThemeMode === 'jellyfin' ? 'Video Player' : (playerThemeMode === 'plex' ? 'Plex Cinema Player' : 'Ultra HD Player')}
             size="small"
             sx={{
               display: { xs: 'none', sm: 'inline-flex' },
@@ -1783,12 +1788,10 @@ export const UniversalPlayer: React.FC = () => {
             <OttBadge providerName={activeSource.provider_name} providerIcon={activeSource.provider_icon} size="small" />
           )}
 
-          {isDrive && (
+          {isDrive && streamQuality !== 'auto' && (
             <Chip
               label={
-                streamQuality === 'auto'
-                  ? 'Adaptive OTT Stream'
-                  : streamQuality === 'direct'
+                streamQuality === 'direct'
                   ? directQualityLabel
                   : `${streamQuality} Stream`
               }
@@ -1895,50 +1898,6 @@ export const UniversalPlayer: React.FC = () => {
               </IconButton>
             </Tooltip>
           )}
-
-          {/* Theme Switcher Button */}
-          <Tooltip title="Switch Player Theme (Jellyfin / Plex)">
-            <IconButton
-              size="small"
-              onClick={(e) => setThemeMenuAnchor(e.currentTarget)}
-              sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: themeStyles.accentColor, backgroundColor: themeStyles.badgeBg, '&:hover': { backgroundColor: 'rgba(255,255,255,0.15)' } }}
-            >
-              <PaletteIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Tooltip>
-          <Menu
-            anchorEl={themeMenuAnchor}
-            open={Boolean(themeMenuAnchor)}
-            onClose={() => setThemeMenuAnchor(null)}
-            PaperProps={{
-              sx: {
-                backgroundColor: '#0B1120',
-                border: `1px solid ${themeStyles.accentColor}40`,
-                color: '#FFF',
-                minWidth: 200,
-                borderRadius: 2,
-              },
-            }}
-          >
-            <Typography variant="caption" sx={{ px: 2, py: 0.5, color: '#94A3B8', fontWeight: 700, display: 'block' }}>
-              PLAYER THEME
-            </Typography>
-            <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', my: 0.5 }} />
-
-            <MenuItem selected={playerThemeMode === 'jellyfin'} onClick={() => handleThemeChange('jellyfin')}>
-              <Typography variant="body2" sx={{ color: playerThemeMode === 'jellyfin' ? '#00A4DC' : '#F8FAFC', fontWeight: playerThemeMode === 'jellyfin' ? 700 : 500 }}>
-                Jellyfin Web Player (Cyan / Purple)
-              </Typography>
-              {playerThemeMode === 'jellyfin' && <CheckIcon sx={{ fontSize: 15, color: '#00A4DC', ml: 1 }} />}
-            </MenuItem>
-
-            <MenuItem selected={playerThemeMode === 'plex'} onClick={() => handleThemeChange('plex')}>
-              <Typography variant="body2" sx={{ color: playerThemeMode === 'plex' ? '#E5A00D' : '#F8FAFC', fontWeight: playerThemeMode === 'plex' ? 700 : 500 }}>
-                Plex Cinema Player (Gold / Amber)
-              </Typography>
-              {playerThemeMode === 'plex' && <CheckIcon sx={{ fontSize: 15, color: '#E5A00D', ml: 1 }} />}
-            </MenuItem>
-          </Menu>
 
           {/* Stats for Nerds Toggle */}
           <Tooltip title="Stats for Nerds / Playback Diagnostics (Key: I)">
@@ -2951,68 +2910,8 @@ export const UniversalPlayer: React.FC = () => {
                         </Typography>
                       </Box>
 
-                      {/* Right controls: Buffer Strategy, Audio, Subtitles, Quality, Speed, PiP, Fullscreen */}
+                      {/* Right controls: Audio, Subtitles, Quality, Speed, PiP, Fullscreen */}
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.4, sm: 0.8 }, flexShrink: 0 }}>
-                        {/* YouTube-style Buffer Strategy Toggle */}
-                        <Tooltip title="YouTube-style Chunk Buffering Strategy">
-                          <IconButton
-                            size="small"
-                            onClick={(e) => setBufferMenuAnchor(e.currentTarget)}
-                            sx={{
-                              display: { xs: 'none', sm: 'inline-flex' },
-                              color: bufferChunkMode === '50mb' ? '#38BDF8' : '#F59E0B',
-                              backgroundColor: bufferChunkMode === '50mb' ? 'rgba(56, 189, 248, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                              p: { xs: 0.4, sm: 0.6 },
-                              '&:hover': { backgroundColor: 'rgba(255,255,255,0.15)' },
-                            }}
-                          >
-                            <GraphicEqIcon sx={{ fontSize: 17 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Menu
-                          anchorEl={bufferMenuAnchor}
-                          open={Boolean(bufferMenuAnchor)}
-                          onClose={() => setBufferMenuAnchor(null)}
-                          PaperProps={{
-                            sx: {
-                              backgroundColor: '#0B1120',
-                              border: `1px solid ${themeStyles.accentColor}40`,
-                              color: '#FFF',
-                              minWidth: 260,
-                              borderRadius: 2,
-                            },
-                          }}
-                        >
-                          <Typography variant="caption" sx={{ px: 2, py: 0.5, color: '#94A3B8', fontWeight: 700, display: 'block' }}>
-                            YOUTUBE-STYLE BUFFER STRATEGY
-                          </Typography>
-                          <Divider sx={{ borderColor: 'rgba(255,255,255,0.1)', my: 0.5 }} />
-
-                          <MenuItem selected={bufferChunkMode === '50mb'} onClick={() => handleSelectBufferMode('50mb')} sx={{ py: 0.8 }}>
-                            <Box>
-                              <Typography variant="body2" sx={{ fontSize: '12px', color: bufferChunkMode === '50mb' ? '#38BDF8' : '#FFF', fontWeight: 700 }}>
-                                ⚡ 50MB Buffer (Broadband / High Speed)
-                              </Typography>
-                              <Typography variant="caption" sx={{ fontSize: '10px', color: '#94A3B8' }}>
-                                Preloads 50MB ahead for smooth high-res playback
-                              </Typography>
-                            </Box>
-                            {bufferChunkMode === '50mb' && <CheckIcon sx={{ fontSize: 14, color: '#38BDF8', ml: 1.5 }} />}
-                          </MenuItem>
-
-                          <MenuItem selected={bufferChunkMode === '10mb'} onClick={() => handleSelectBufferMode('10mb')} sx={{ py: 0.8 }}>
-                            <Box>
-                              <Typography variant="body2" sx={{ fontSize: '12px', color: bufferChunkMode === '10mb' ? '#F59E0B' : '#FFF', fontWeight: 700 }}>
-                                📶 10MB Buffer (Weak Connection / Data Saver)
-                              </Typography>
-                              <Typography variant="caption" sx={{ fontSize: '10px', color: '#94A3B8' }}>
-                                Fast 10MB chunk downloads to prevent stalls on slow internet
-                              </Typography>
-                            </Box>
-                            {bufferChunkMode === '10mb' && <CheckIcon sx={{ fontSize: 14, color: '#F59E0B', ml: 1.5 }} />}
-                          </MenuItem>
-                        </Menu>
-
                         {/* Audio Track Selector */}
                         {isDrive && (
                           <Tooltip title={`Audio Stream (${activeAudioLabel})`}>
