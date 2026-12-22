@@ -72,6 +72,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import BookmarkIcon from '@mui/icons-material/Bookmark';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import Brightness6Icon from '@mui/icons-material/Brightness6';
 import GraphicEqIcon from '@mui/icons-material/GraphicEq';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import ClosedCaptionIcon from '@mui/icons-material/ClosedCaption';
@@ -310,6 +311,21 @@ export const UniversalPlayer: React.FC = () => {
 
   // Ripple feedback for double tap seek
   const [seekFeedback, setSeekFeedback] = useState<{ type: 'rewind' | 'forward'; id: number } | null>(null);
+
+  // Mobile brightness & gesture feedback state
+  const [brightness, setBrightness] = useState<number>(100);
+  const [gestureFeedback, setGestureFeedback] = useState<{ type: 'brightness' | 'volume'; value: number } | null>(null);
+  const gestureTimeoutRef = useRef<any>(null);
+  const tapTimeoutRef = useRef<any>(null);
+  const lastTapRef = useRef<{ time: number; zone: 'left' | 'center' | 'right' } | null>(null);
+  const touchGestureRef = useRef<{
+    startX: number;
+    startY: number;
+    zone: 'left' | 'center' | 'right';
+    mode: 'pending' | 'brightness' | 'volume' | 'ignore';
+    initialValue: number;
+    containerHeight: number;
+  } | null>(null);
 
   // Weak connection and buffer stall detection
   const [isBuffering, setIsBuffering] = useState<boolean>(false);
@@ -1325,7 +1341,14 @@ export const UniversalPlayer: React.FC = () => {
 
   // Touch devices have no pointer-move events, so a tap is the only way to
   // reveal the (now auto-hiding) control bar.
-  const handleStageTap = () => {
+  const getTapZone = (clientX: number, rect: DOMRect): 'left' | 'center' | 'right' => {
+    const relX = (clientX - rect.left) / (rect.width || 1);
+    if (relX < 0.33) return 'left';
+    if (relX > 0.67) return 'right';
+    return 'center';
+  };
+
+  const toggleControlsVisibility = () => {
     if (!controlsVisible) {
       setControlsVisible(true);
       if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
@@ -1334,9 +1357,123 @@ export const UniversalPlayer: React.FC = () => {
           setControlsVisible(false);
         }, 4000);
       }
+    } else {
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+      setControlsVisible(false);
+    }
+  };
+
+  const handleStageTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isMobileOrTablet) {
+      if (!controlsVisible) {
+        setControlsVisible(true);
+        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+        if (isPlaying) {
+          controlsTimeoutRef.current = setTimeout(() => {
+            setControlsVisible(false);
+          }, 4000);
+        }
+        return;
+      }
+      handleTogglePlay();
       return;
     }
-    handleTogglePlay();
+
+    // Mobile: center tap toggles play/pause; left/right double tap seeks -10s/+10s;
+    // left/right single tap toggles controls visibility without pausing.
+    const rect = e.currentTarget.getBoundingClientRect();
+    const zone = getTapZone(e.clientX, rect);
+
+    if (zone === 'center') {
+      if (tapTimeoutRef.current) {
+        clearTimeout(tapTimeoutRef.current);
+        tapTimeoutRef.current = null;
+      }
+      lastTapRef.current = null;
+      handleTogglePlay();
+      return;
+    }
+
+    const now = Date.now();
+    if (lastTapRef.current && lastTapRef.current.zone === zone && now - lastTapRef.current.time < 280) {
+      if (tapTimeoutRef.current) {
+        clearTimeout(tapTimeoutRef.current);
+        tapTimeoutRef.current = null;
+      }
+      lastTapRef.current = null;
+      handleSkipSeconds(zone === 'right' ? 10 : -10);
+      return;
+    }
+
+    lastTapRef.current = { time: now, zone };
+    if (tapTimeoutRef.current) clearTimeout(tapTimeoutRef.current);
+    tapTimeoutRef.current = setTimeout(() => {
+      toggleControlsVisibility();
+      lastTapRef.current = null;
+      tapTimeoutRef.current = null;
+    }, 280);
+  };
+
+  const handleMobileTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobileOrTablet || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const rect = e.currentTarget.getBoundingClientRect();
+    const zone = getTapZone(touch.clientX, rect);
+    touchGestureRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      zone,
+      mode: 'pending',
+      initialValue: zone === 'left' ? brightness : volume,
+      containerHeight: rect.height || 300,
+    };
+  };
+
+  const handleMobileTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobileOrTablet || !touchGestureRef.current || e.touches.length !== 1) return;
+    const gesture = touchGestureRef.current;
+    const touch = e.touches[0];
+    const dx = touch.clientX - gesture.startX;
+    const dy = touch.clientY - gesture.startY;
+
+    if (gesture.mode === 'pending') {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        if (gesture.zone === 'left') {
+          gesture.mode = 'brightness';
+        } else if (gesture.zone === 'right') {
+          gesture.mode = 'volume';
+        } else {
+          gesture.mode = 'ignore';
+        }
+      } else if (Math.abs(dx) > 15) {
+        gesture.mode = 'ignore';
+      }
+    }
+
+    if (gesture.mode === 'brightness') {
+      const deltaPct = (-dy / (gesture.containerHeight * 0.6)) * 100;
+      const nextBrightness = Math.round(Math.max(20, Math.min(150, gesture.initialValue + deltaPct)));
+      setBrightness(nextBrightness);
+      if (gestureTimeoutRef.current) clearTimeout(gestureTimeoutRef.current);
+      setGestureFeedback({ type: 'brightness', value: nextBrightness });
+    } else if (gesture.mode === 'volume') {
+      const deltaPct = (-dy / (gesture.containerHeight * 0.6)) * 100;
+      const nextVol = Math.round(Math.max(0, Math.min(100, gesture.initialValue + deltaPct)));
+      handleVolumeChange(null, nextVol);
+      if (gestureTimeoutRef.current) clearTimeout(gestureTimeoutRef.current);
+      setGestureFeedback({ type: 'volume', value: nextVol });
+    }
+  };
+
+  const handleMobileTouchEnd = () => {
+    const gesture = touchGestureRef.current;
+    touchGestureRef.current = null;
+    if (gesture && (gesture.mode === 'brightness' || gesture.mode === 'volume')) {
+      if (gestureTimeoutRef.current) clearTimeout(gestureTimeoutRef.current);
+      gestureTimeoutRef.current = setTimeout(() => {
+        setGestureFeedback(null);
+      }, 800);
+    }
   };
 
   // Keyboard hotkeys handler (Jellyfin / Plex shortcuts)
@@ -2618,6 +2755,7 @@ export const UniversalPlayer: React.FC = () => {
                 height: '100% !important',
                 aspectRatio: 'auto !important',
                 objectFit: viewMode === 'fill' ? 'cover' : 'contain',
+                filter: `brightness(${brightness}%)`,
               },
             }}
             onMouseMove={handlePlayerMouseMove}
@@ -2660,6 +2798,9 @@ export const UniversalPlayer: React.FC = () => {
             {/* Tap surface: reveals controls when hidden, then toggles playback. */}
             <Box
               onClick={handleStageTap}
+              onTouchStart={handleMobileTouchStart}
+              onTouchMove={handleMobileTouchMove}
+              onTouchEnd={handleMobileTouchEnd}
               sx={{
                 position: 'absolute',
                 top: 0,
@@ -2668,8 +2809,45 @@ export const UniversalPlayer: React.FC = () => {
                 left: 0,
                 zIndex: 24,
                 cursor: 'pointer',
+                touchAction: isMobileOrTablet ? 'none' : 'auto',
               }}
             />
+
+            {/* Mobile brightness / volume gesture feedback */}
+            {gestureFeedback && (
+              <Box
+                sx={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  zIndex: 35,
+                  pointerEvents: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1.2,
+                  px: 2,
+                  py: 1,
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(10, 12, 18, 0.82)',
+                  backdropFilter: 'blur(8px)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  color: '#fff',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
+                }}
+              >
+                {gestureFeedback.type === 'brightness' ? (
+                  <Brightness6Icon sx={{ fontSize: 20, color: themeStyles.accentColor }} />
+                ) : gestureFeedback.value === 0 ? (
+                  <VolumeOffIcon sx={{ fontSize: 20, color: themeStyles.accentColor }} />
+                ) : (
+                  <VolumeUpIcon sx={{ fontSize: 20, color: themeStyles.accentColor }} />
+                )}
+                <Typography sx={{ fontSize: '0.88rem', fontWeight: 700, minWidth: 38, textAlign: 'center' }}>
+                  {gestureFeedback.value}%
+                </Typography>
+              </Box>
+            )}
 
             {/* Subtitle overlay — single renderer, anchored inside the video stage */}
             {activeSubtitleCue && (
@@ -2732,7 +2910,7 @@ export const UniversalPlayer: React.FC = () => {
                     zIndex: 25,
                   }}
                 >
-                  {/* Clickable center area to toggle play/pause */}
+                  {/* Clickable center area to toggle play/pause (desktop); on mobile, tap surface handles zones */}
                   <Box
                     sx={{
                       flex: 1,
@@ -2740,9 +2918,9 @@ export const UniversalPlayer: React.FC = () => {
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      pointerEvents: controlsInteractive ? 'auto' : 'none',
+                      pointerEvents: isMobileOrTablet ? 'none' : (controlsInteractive ? 'auto' : 'none'),
                     }}
-                    onClick={handleTogglePlay}
+                    onClick={isMobileOrTablet ? undefined : handleTogglePlay}
                   >
                     {!isPlaying && !isBuffering && (
                       <Box
