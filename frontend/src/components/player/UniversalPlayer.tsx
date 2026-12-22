@@ -345,14 +345,6 @@ export const UniversalPlayer: React.FC = () => {
   const controlsTimeoutRef = useRef<any>(null);
   const scrubberContainerRef = useRef<HTMLDivElement>(null);
 
-  const handleThemeChange = (mode: PlayerThemeMode) => {
-    setPlayerThemeMode(mode);
-    setThemeMenuAnchor(null);
-    try {
-      localStorage.setItem('yourcinema_player_theme', mode);
-    } catch {}
-  };
-
   const vidstackPlayerRef = useRef<MediaPlayerInstance>(null);
   const ytPlayerRef = useRef<any>(null);
 
