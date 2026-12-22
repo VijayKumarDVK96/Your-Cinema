@@ -88,6 +88,16 @@ export const MovieDetailPage: React.FC = () => {
     enabled: !!id,
   });
 
+  // Update browser tab title with the movie title
+  React.useEffect(() => {
+    if (movie?.title) {
+      document.title = `${movie.title} — Your Cinema`;
+    }
+    return () => {
+      document.title = 'Your Cinema — Personal Movie Library & Taste Engine';
+    };
+  }, [movie?.title]);
+
   // Query TMDB images for Posters & Screenshots tabs
   const { data: tmdbImages, isLoading: imagesLoading } = useQuery({
     queryKey: ['tmdb-images', movie?.tmdb_id, movie?.media_type],
@@ -286,8 +296,6 @@ export const MovieDetailPage: React.FC = () => {
       openPlayer(movie, youtubeSource);
     } else if (primaryOttSource) {
       window.open(resolveOttUrl(primaryOttSource), '_blank', 'noopener,noreferrer');
-    } else if (movie.trailer_url) {
-      openPlayer(movie);
     } else {
       setSelectSourceOpen(true);
     }
@@ -310,11 +318,15 @@ export const MovieDetailPage: React.FC = () => {
     } catch (e) {}
 
     const resetMovie = { ...movie, playback_position_sec: 0, watch_status: 'unwatched' as const };
-    const chosen =
-      (movie.sources || []).find((s: any) => isDriveSource(s) || isYouTubeSource(s)) ||
-      (movie.sources && movie.sources[0]) ||
-      null;
-    openPlayer(resetMovie, chosen || undefined);
+    if (driveSource) {
+      openPlayer(resetMovie, driveSource);
+    } else if (youtubeSource) {
+      openPlayer(resetMovie, youtubeSource);
+    } else if (primaryOttSource) {
+      window.open(resolveOttUrl(primaryOttSource), '_blank', 'noopener,noreferrer');
+    } else {
+      setSelectSourceOpen(true);
+    }
   };
 
   const handleOpenCastModal = (filter: 'all' | 'cast' | 'crew') => {

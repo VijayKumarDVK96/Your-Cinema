@@ -1,15 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Box } from '@mui/material';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from '../components/common/Navbar.js';
 import { BottomNav } from '../components/common/BottomNav.js';
 import { AddMovieModal } from '../components/common/AddMovieModal.js';
 import { UniversalPlayer } from '../components/player/UniversalPlayer.js';
 import { BackToTop } from '../components/common/BackToTop.js';
 
+const PAGE_TITLES: Record<string, string> = {
+  '/': 'Home — Your Cinema',
+  '/movies': 'My Movies — Your Cinema',
+  '/watchlists': 'Watchlists — Your Cinema',
+  '/recommendations': 'Recommendations — Your Cinema',
+  '/taste': 'Taste DNA — Your Cinema',
+  '/import': 'Import Center — Your Cinema',
+  '/settings': 'Settings — Your Cinema',
+};
+
 export const AppLayout: React.FC = () => {
+  const location = useLocation();
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalInitialQuery, setAddModalInitialQuery] = useState('');
+
+  useEffect(() => {
+    const title = PAGE_TITLES[location.pathname];
+    if (title) {
+      document.title = title;
+    }
+  }, [location.pathname]);
 
   const handleOpenAddModal = (query?: string) => {
     setAddModalInitialQuery(query || '');
