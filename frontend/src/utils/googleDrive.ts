@@ -66,8 +66,8 @@ export function isDriveSource(source?: {
   external_file_id?: string | null;
 } | null): boolean {
   if (!source) return false;
-  // If explicitly OTT or YouTube, never treat as Drive
-  if (source.source_type === 'ott' || source.source_type === 'youtube') return false;
+  // If explicitly YouTube, never treat as Drive
+  if (source.source_type === 'youtube') return false;
   if (source.source_type === 'google_drive' || source.source_type === 'drive') return true;
 
   const name = (source.provider_name || '').toLowerCase();
