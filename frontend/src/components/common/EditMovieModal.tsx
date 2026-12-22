@@ -61,7 +61,7 @@ export const EditMovieModal: React.FC<EditMovieModalProps> = ({ open, onClose, m
     queryKey: ['all-watchlists-flat', 'edit-modal'],
     queryFn: async () => {
       const res = await api.get('/watchlists?parentId=all&limit=1000');
-      return res.data;
+      return res.data?.data;
     },
     enabled: open,
   });

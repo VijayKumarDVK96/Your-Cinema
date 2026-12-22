@@ -97,17 +97,18 @@ export const Navbar: React.FC<NavbarProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          px: { xs: 1.5, sm: 2.5, md: 3 },
+          px: { xs: 1.5, sm: 2, lg: 2.5 },
           py: 0.75,
-          gap: { xs: 1, md: 2 },
+          gap: { xs: 1, md: 1.5, lg: 2 },
           minHeight: '68px',
         }}
       >
         {/* Left Section: Mobile Menu Trigger + Brand Logo */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, md: 3 }, flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, md: 1.5, xl: 3 }, flexShrink: 0, minWidth: 0 }}>
           {/* Mobile Hamburger Drawer Trigger */}
           <IconButton
             onClick={() => setMobileDrawerOpen(true)}
+            aria-label="Open navigation menu"
             sx={{
               display: { xs: 'flex', md: 'none' },
               color: '#F8FAFC',
@@ -180,11 +181,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Desktop Topbar Navigation Links */}
           <Box
             component="nav"
+            aria-label="Main navigation"
             sx={{
               display: { xs: 'none', md: 'flex' },
               alignItems: 'center',
-              gap: 0.5,
-              ml: { md: 1, lg: 2 },
+              gap: { md: 0.25, lg: 0.5 },
+              ml: { md: 0.5, lg: 1 },
             }}
           >
             {navItems.map((item) => {
@@ -193,17 +195,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Button
                   key={item.path}
                   onClick={() => navigate(item.path)}
+                  aria-current={active ? 'page' : undefined}
                   startIcon={item.icon}
                   sx={{
                     fontFamily: '"Outfit", sans-serif',
                     fontWeight: active ? 700 : 500,
-                    fontSize: { md: '0.82rem', lg: '0.88rem' },
+                    fontSize: { md: '0.76rem', lg: '0.82rem', xl: '0.88rem' },
                     color: active ? '#E5A93C' : '#94A3B8',
                     backgroundColor: active ? 'rgba(229, 169, 60, 0.12)' : 'transparent',
                     border: active ? '1px solid rgba(229, 169, 60, 0.3)' : '1px solid transparent',
                     borderRadius: 2,
-                    px: { md: 1.2, lg: 1.6 },
-                    py: 0.7,
+                    px: { md: 0.9, lg: 1.2, xl: 1.6 },
+                    py: 0.65,
+                    minWidth: 'auto',
+                    whiteSpace: 'nowrap',
                     textTransform: 'none',
                     letterSpacing: '0.01em',
                     transition: 'all 0.2s ease',
@@ -215,7 +220,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     },
                     '& .MuiButton-startIcon': {
                       color: active ? '#E5A93C' : '#64748B',
-                      mr: 0.8,
+                      mr: { md: 0.45, lg: 0.65 },
                     },
                   }}
                 >
@@ -227,9 +232,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         </Box>
 
         {/* Center/Right Section: Search + Actions */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, flexGrow: 1, justifyContent: 'flex-end' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.25 }, flexGrow: 1, justifyContent: 'flex-end', minWidth: 0 }}>
           {/* IMDb-Style Global Header Search */}
-          <Box sx={{ flexGrow: 1, display: 'flex', justifyContent: 'flex-end', maxWidth: { xs: '100%', md: 360, lg: 440 } }}>
+          <Box sx={{ flexGrow: 1, display: 'flex', justifyContent: 'flex-end', minWidth: 0, maxWidth: { xs: '100%', md: 280, lg: 360, xl: 440 } }}>
             <ImdbHeaderSearch onOpenAddModalWithQuery={onOpenAddMovie} />
           </Box>
 
@@ -256,6 +261,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Small Screen Add Movie Icon Button */}
           <IconButton
             onClick={() => onOpenAddMovie()}
+            aria-label="Add movie"
             sx={{
               display: { xs: 'flex', sm: 'none' },
               backgroundColor: '#E5A93C',
@@ -272,6 +278,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Tooltip title={isTvMode ? 'Disable TV Navigation Mode' : 'Enable Android TV / D-Pad Mode'}>
             <IconButton
               onClick={toggleTvMode}
+              aria-label={isTvMode ? 'Disable TV navigation mode' : 'Enable TV navigation mode'}
               sx={{
                 display: { xs: 'none', sm: 'inline-flex' },
                 color: isTvMode ? '#38BDF8' : '#94A3B8',
@@ -287,7 +294,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </Tooltip>
 
           {/* User Profile Avatar & Menu */}
-          <IconButton onClick={handleProfileClick} sx={{ p: 0.4 }}>
+          <IconButton
+            onClick={handleProfileClick}
+            aria-label="Account menu"
+            aria-haspopup="menu"
+            aria-expanded={Boolean(anchorEl)}
+            sx={{ p: 0.4 }}
+          >
             <Avatar
               alt={user?.name || 'User'}
               src={user?.avatar_url || undefined}

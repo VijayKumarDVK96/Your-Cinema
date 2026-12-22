@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /login
+Disallow: /movies
+Disallow: /watchlists
+Disallow: /recommendations
+Disallow: /taste
+Disallow: /import
+Disallow: /settings
