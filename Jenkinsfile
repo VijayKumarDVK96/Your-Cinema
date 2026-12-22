@@ -142,7 +142,7 @@ pipeline {
                     docker rm -f your-cinema-frontend your-cinema-backend 2>/dev/null || true
 
                     echo "Deploying with ${env.COMPOSE_COMMAND}..."
-                    ${env.COMPOSE_COMMAND} -f docker-compose.yml up -d --remove-orphans --force-recreate
+                    ${env.COMPOSE_COMMAND} -f docker-compose.yml up -d --remove-orphans
 
                     echo "Waiting for backend (${BACKEND_CONTAINER}) to become healthy..."
                     for i in \$(seq 1 15); do
