@@ -36,9 +36,10 @@ ENV NODE_ENV=production
 # Install ffmpeg & ffprobe for media probing and dynamic video remuxing/transcoding
 RUN apk add --no-cache ffmpeg
 
-# Copy prod dependencies and compiled dist from previous stages
+# Copy prod dependencies, compiled dist, and SQL migrations from previous stages
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/src/db/migrations ./dist/db/migrations
 COPY package.json ./
 
 # Subtitle extraction writes files at runtime while the app runs as node.
